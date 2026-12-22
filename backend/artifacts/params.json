@@ -1,39 +1,119 @@
 {
-  "threshold": 0.22442357806026503,
+  "threshold": 0.20132700704306256,
   "metrics": {
-    "pr_auc": 0.231948,
-    "roc_auc": 0.598713,
-    "f1": 0.327916,
-    "precision_at_50_recall": 0.231205,
+    "pr_auc": 0.2482,
+    "roc_auc": 0.6179,
+    "f1": 0.328935,
+    "precision_at_50_recall": 0.246175,
     "recall_at_80_precision": 0.0,
-    "brier_score": 0.150732,
+    "brier_score": 0.1452,
     "confusion_matrix": [
       [
-        441700,
-        507444
+        638724,
+        310420
       ],
       [
-        67388,
-        140233
+        105649,
+        101972
       ]
     ],
-    "classification_report": "              precision    recall  f1-score   support\n\n     On-Time       0.87      0.47      0.61    949144\n     Delayed       0.22      0.68      0.33    207621\n\n    accuracy                           0.50   1156765\n   macro avg       0.54      0.57      0.47   1156765\nweighted avg       0.75      0.50      0.56   1156765\n",
-    "optimal_threshold": 0.2085,
-    "threshold_used": 0.22442357806026503
+    "classification_report": "              precision    recall  f1-score   support\n\n     On-Time       0.86      0.67      0.75    949144\n     Delayed       0.25      0.49      0.33    207621\n\n    accuracy                           0.64   1156765\n   macro avg       0.55      0.58      0.54   1156765\nweighted avg       0.75      0.64      0.68   1156765\n",
+    "optimal_threshold": 0.1191,
+    "threshold_used": 0.15377838621454573,
+    "mean_predicted": 0.1402,
+    "actual_delay_rate": 0.1795,
+    "random_baseline_pr_auc": 0.1795,
+    "always_average_brier": 0.1473,
+    "rounds": 121
   },
   "objective": "binary",
   "metric": "auc",
-  "learning_rate": 0.03,
-  "num_leaves": 127,
+  "learning_rate": 0.05,
+  "num_leaves": 63,
   "max_depth": -1,
-  "min_child_samples": 50,
-  "feature_fraction": 0.8,
+  "min_child_samples": 300,
+  "feature_fraction": 0.7,
   "bagging_fraction": 0.8,
-  "bagging_freq": 5,
-  "lambda_l1": 0.1,
-  "lambda_l2": 1.0,
+  "bagging_freq": 1,
+  "lambda_l2": 5.0,
   "scale_pos_weight": 1.0,
   "verbose": -1,
   "n_jobs": -1,
-  "seed": 42
+  "seed": 42,
+  "num_boost_round": 121,
+  "n_features": 19,
+  "high_threshold": 0.3624124764314398,
+  "calibration": {
+    "slope": 0.9277833926098912,
+    "intercept": -0.09871615414269885
+  },
+  "held_out_weeks": {
+    "pr_auc": 0.342,
+    "roc_auc": 0.6735,
+    "brier_score": 0.1543,
+    "mean_predicted": 0.2082,
+    "actual_delay_rate": 0.2082,
+    "share_by_risk": {
+      "High": 0.1,
+      "Low": 0.561,
+      "Medium": 0.339
+    },
+    "late_rate_by_risk": {
+      "High": 0.421,
+      "Low": 0.135,
+      "Medium": 0.267
+    }
+  },
+  "weather": {
+    "model_file": "weather_model_20261222_083205.txt",
+    "metrics": {
+      "pr_auc": 0.3357,
+      "roc_auc": 0.6675,
+      "f1": 0.367909,
+      "precision_at_50_recall": 0.289698,
+      "recall_at_80_precision": 0.015268,
+      "brier_score": 0.139,
+      "confusion_matrix": [
+        [
+          668134,
+          281010
+        ],
+        [
+          97473,
+          110148
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n     On-Time       0.87      0.70      0.78    949144\n     Delayed       0.28      0.53      0.37    207621\n\n    accuracy                           0.67   1156765\n   macro avg       0.58      0.62      0.57   1156765\nweighted avg       0.77      0.67      0.71   1156765\n",
+      "optimal_threshold": 0.1505,
+      "threshold_used": 0.15994013522154166,
+      "mean_predicted": 0.1471,
+      "actual_delay_rate": 0.1795,
+      "random_baseline_pr_auc": 0.1795,
+      "always_average_brier": 0.1473,
+      "rounds": 400
+    },
+    "threshold": 0.21904866873504397,
+    "high_threshold": 0.40316443600376173,
+    "calibration": {
+      "slope": 0.9571333918974275,
+      "intercept": -0.030149720542267822
+    },
+    "held_out_weeks": {
+      "pr_auc": 0.418,
+      "roc_auc": 0.7189,
+      "brier_score": 0.1464,
+      "mean_predicted": 0.2082,
+      "actual_delay_rate": 0.2082,
+      "share_by_risk": {
+        "High": 0.1,
+        "Low": 0.647,
+        "Medium": 0.253
+      },
+      "late_rate_by_risk": {
+        "High": 0.513,
+        "Low": 0.127,
+        "Medium": 0.294
+      }
+    }
+  }
 }

@@ -19,12 +19,16 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from config import RISK_LOW, RISK_HIGH, _ROUTE_DISTANCES, _AIRPORT_COORDS
+from config import _ROUTE_DISTANCES, _AIRPORT_COORDS
 
 # ─── Paths & System ──────────────────────────────────────────
 PROJECT_ROOT = Path(__file__).resolve().parent
 ARTIFACTS_DIR = PROJECT_ROOT / "backend" / "artifacts"
 sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.utils.calibration import Calibration  # noqa: E402  (needs PROJECT_ROOT on sys.path)
+from src.utils.risk import DEFAULT_HIGH, risk_level  # noqa: E402
+from src.weather.predictor import WeatherPredictor  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -101,8 +105,9 @@ def load_model():
     """
     import lightgbm as lgb
 
+    # Names are timestamped; file times change when the project is copied
     model_files = sorted(ARTIFACTS_DIR.glob("model_*.txt"),
-                         key=lambda p: p.stat().st_mtime, reverse=True)
+                         key=lambda p: p.name, reverse=True)
     if not model_files:
         st.error("No model found in backend/artifacts/"); st.stop()
     model = lgb.Booster(model_file=str(model_files[0]))
@@ -132,12 +137,20 @@ def load_model():
     return model, pipeline, explainer, feat_names, threshold, params
 
 
+@st.cache_resource(show_spinner=False)
+def load_weather() -> Optional[WeatherPredictor]:
+    """Weather model and live forecast (cached across reruns)."""
+    pp = ARTIFACTS_DIR / "params.json"
+    return WeatherPredictor.load(ARTIFACTS_DIR, json.loads(pp.read_text())) if pp.exists() else None
+
+
 # ─── Inference ───────────────────────────────────────────────
 
 def run_prediction(
     model, pipeline, explainer,
     feat_names: List[str], threshold: float,
-    raw_df: pd.DataFrame,
+    raw_df: pd.DataFrame, params: dict,
+    weather: Optional[WeatherPredictor] = None,
 ) -> Dict[str, Any]:
     """
     Full inference pipeline.
@@ -153,6 +166,20 @@ def run_prediction(
     airline_rate = (float(transformed["airline_delay_rate"].iloc[0])
                     if "airline_delay_rate" in transformed.columns else None)
 
+    known_route = pipeline.has_route(raw_df["ORIGIN"].iloc[0], raw_df["DEST"].iloc[0])
+
+    w = weather.predict(raw_df, transformed) if weather is not None else None
+    if w is not None:
+        return {
+            "probability": w["probability"],
+            "prediction": int(w["probability"] >= w["threshold"]),
+            "risk_level": risk_level(w["probability"], w["threshold"], w["high_threshold"]),
+            "all_shap": w["shap"], "base_value": w["base_value"],
+            "route_rate": route_rate, "airline_rate": airline_rate,
+            "threshold": w["threshold"], "high_threshold": w["high_threshold"],
+            "known_route": known_route, "forecast": w["forecast"],
+        }
+
     # Align features
     if feat_names and all(f in transformed.columns for f in feat_names):
         feat_df = transformed[feat_names]
@@ -161,20 +188,23 @@ def run_prediction(
     else:
         feat_df = transformed
 
-    prob = float(np.clip(model.predict(feat_df)[0], 0.0, 1.0))
+    calibration = Calibration.from_params(params)
+    high = float(params.get("high_threshold", DEFAULT_HIGH))
+    prob = float(calibration.probability(model.predict(feat_df)[0]))
     pred = int(prob >= threshold)
-    risk = "Low" if prob < RISK_LOW else ("High" if prob > RISK_HIGH else "Medium")
+    risk = risk_level(prob, threshold, high)
 
     # SHAP — values in log-odds space (additivity holds)
     all_shap: Dict[str, float] = {}
     base_value: Optional[float] = None
     if explainer is not None:
         try:
-            bv = explainer.expected_value
-            base_value = float(bv[1]) if isinstance(bv, (list, np.ndarray)) else float(bv)
+            # A number, or one or two values, depending on the shap version
+            base_value = float(np.ravel(explainer.expected_value)[-1])
             sv = explainer.shap_values(feat_df)
             sv = np.array(sv[1][0]) if isinstance(sv, list) else np.array(sv[0])
             all_shap = {n: float(v) for n, v in zip(feat_df.columns, sv)}
+            all_shap, base_value = calibration.shap(all_shap, base_value)
         except Exception as e:
             logger.warning("SHAP failed: %s", e)
 
@@ -182,5 +212,6 @@ def run_prediction(
         "probability": prob, "prediction": pred, "risk_level": risk,
         "all_shap": all_shap, "base_value": base_value,
         "route_rate": route_rate, "airline_rate": airline_rate,
-        "threshold": threshold,
+        "threshold": threshold, "high_threshold": high,
+        "known_route": known_route, "forecast": None,
     }

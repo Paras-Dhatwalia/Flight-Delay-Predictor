@@ -1,33 +1,40 @@
 """
 pipeline.py
 -----------
-Full feature engineering pipeline for flight delay prediction.
+Feature pipeline for flight delay prediction, shared by training and both apps.
 
-Orchestrates all feature-building steps in consistent order for both
-training (fit_transform) and inference (transform):
-
-  1. Temporal cyclic features  (departure time, day-of-week, month)
-  2. Haversine route distance
-  3. Historical delay aggregates  (route and airline delay rates)
-  4. K-Fold smoothed target encoding  (carrier, origin, dest, tail number)
-  5. Holiday proximity flag
+Every feature is something the app can work out from what a traveller types in
+(airline, route, date, departure time, optional tail number) plus tables learned
+from past flights. Flight time, distance and arrival time come from those tables
+in training too, so the model sees the same inputs in both places.
 """
 
 from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Set, Tuple
 
 import joblib
 import numpy as np
 import pandas as pd
 
-from .cyclic import add_temporal_features
-from .geospatial import add_route_distance
-from .target_encoding import DEFAULT_ENCODE_COLS, KFoldTargetEncoder
+from .rates import DelayRateEncoder, RateSpec, key_codes
 
 logger = logging.getLogger(__name__)
+
+RATE_SPECS = [
+    RateSpec("airline_delay_rate", ("OP_CARRIER",), 20),
+    RateSpec("origin_delay_rate", ("ORIGIN",), 20),
+    RateSpec("dest_delay_rate", ("DEST",), 20),
+    RateSpec("route_delay_rate", ("ORIGIN", "DEST"), 50),
+    RateSpec("aircraft_delay_rate", ("TAIL_NUM",), 20),
+    RateSpec("origin_hour_delay_rate", ("ORIGIN", "dep_hour"), 100, "origin_delay_rate"),
+    RateSpec("dest_hour_delay_rate", ("DEST", "arr_hour"), 100, "dest_delay_rate"),
+    RateSpec("airline_hour_delay_rate", ("OP_CARRIER", "dep_hour"), 100, "airline_delay_rate"),
+    RateSpec("airline_origin_delay_rate", ("OP_CARRIER", "ORIGIN"), 100, "origin_delay_rate"),
+    RateSpec("airline_route_delay_rate", ("OP_CARRIER", "ORIGIN", "DEST"), 50, "route_delay_rate"),
+]
 
 # ---------------------------------------------------------------------------
 # US Federal Holiday helpers
@@ -71,119 +78,87 @@ def _build_holiday_set(years: List[int]) -> Set[pd.Timestamp]:
 # FeaturePipeline
 # ---------------------------------------------------------------------------
 
-class FeaturePipeline:
-    """End-to-end feature engineering pipeline for flight delay prediction.
+def _hhmm_to_minutes(hhmm: pd.Series) -> np.ndarray:
+    v = hhmm.to_numpy(dtype="int64")
+    return np.clip(v // 100 * 60 + v % 100, 0, 1439)
 
-    Parameters
-    ----------
-    target_encode_cols : list[str], optional
-        Categorical columns to target-encode. Defaults to
-        ``["OP_CARRIER", "ORIGIN", "DEST", "TAIL_NUM"]``.
-    smoothing : float
-        Laplace smoothing factor for the target encoder (default 20.0).
-    """
+
+class FeaturePipeline:
+    """Turns raw flights into model features. Fit on training flights only."""
 
     FEATURE_COLS: List[str] = [
-        "CRS_DEP_TIME_sin",
-        "CRS_DEP_TIME_cos",
-        "DayOfWeek_sin",
-        "DayOfWeek_cos",
-        "Month_sin",
-        "Month_cos",
-        "departure_hour",
-        "route_distance_km",
-        "DISTANCE",
-        "CRS_ELAPSED_TIME",
-        "OP_CARRIER_te",
-        "ORIGIN_te",
-        "DEST_te",
-        "TAIL_NUM_te",
-        "route_delay_rate",
-        "airline_delay_rate",
+        "departure_minute",
+        "arrival_minute",
+        "day_of_week",
+        "month",
         "is_near_holiday",
+        "distance_miles",
+        "scheduled_minutes",
+        "origin_hourly_flights",
+        "dest_hourly_flights",
+        *[spec.name for spec in RATE_SPECS],
     ]
 
-    def __init__(
-        self,
-        target_encode_cols: Optional[List[str]] = None,
-        smoothing: float = 20.0,
-    ) -> None:
-        self.target_encode_cols = target_encode_cols or DEFAULT_ENCODE_COLS
-        self.smoothing = smoothing
-
-        self._target_encoder: Optional[KFoldTargetEncoder] = None
-        self._route_delay_map: Dict[tuple, float] = {}
-        self._airline_delay_map: Dict[str, float] = {}
-        self._global_delay_rate: float = 0.5
-        self._global_airline_rate: float = 0.5
-        self._holiday_set: Set[pd.Timestamp] = set()
+    def __init__(self, tail_mask_rate: float = 0.5, seed: int = 42) -> None:
+        # Travellers rarely know the tail number, so it is hidden from this share
+        # of training flights and the model learns to manage without it.
+        self.tail_mask_rate = tail_mask_rate
+        self.seed = seed
+        self._rates = DelayRateEncoder(RATE_SPECS)
+        self._routes: Dict[str, Tuple[float, float, float]] = {}
+        self._busyness: Dict[str, Dict[str, float]] = {}
         self._is_fitted: bool = False
 
     # ------------------------------------------------------------------
     # Private feature builders
     # ------------------------------------------------------------------
 
-    def _compute_route_delay_rate(self, df: pd.DataFrame) -> None:
-        """Fit smoothed per-route delay rates from training data."""
-        _MIN = 30
-        global_rate = float(df["y"].mean())
-        self._global_delay_rate = global_rate
+    def _fit_routes(self, df: pd.DataFrame) -> None:
+        """Typical distance, scheduled minutes and local arrival offset per route."""
+        g = pd.DataFrame({
+            "ORIGIN": df["ORIGIN"], "DEST": df["DEST"],
+            "distance": df["DISTANCE"], "elapsed": df["CRS_ELAPSED_TIME"],
+            "offset": (_hhmm_to_minutes(df["CRS_ARR_TIME"])
+                       - _hhmm_to_minutes(df["CRS_DEP_TIME"])) % 1440,
+        }).groupby(["ORIGIN", "DEST"], observed=True)[["distance", "elapsed", "offset"]].median()
+        self._routes = {f"{o}|{d}": tuple(map(float, row))
+                        for (o, d), row in zip(g.index, g.to_numpy())}
 
-        grouped = (
-            df.groupby(["ORIGIN", "DEST"])["y"]
-            .agg(["sum", "count"])
-            .reset_index()
-        )
-        grouped.columns = ["ORIGIN", "DEST", "n_delayed", "n_total"]
-        weight = grouped["n_total"].clip(upper=_MIN) / _MIN
-        grouped["rate"] = (
-            weight * (grouped["n_delayed"] + 1) / (grouped["n_total"] + 2)
-            + (1 - weight) * global_rate
-        )
-        self._route_delay_map = {
-            (r.ORIGIN, r.DEST): r.rate for r in grouped.itertuples(index=False)
-        }
-        logger.info(
-            "Route delay rates computed for %d O-D pairs. Global: %.4f.",
-            len(self._route_delay_map), global_rate,
-        )
+    def _base_features(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Schedule features and the key columns the rate tables are looked up by."""
+        codes, labels = key_codes(df, ["ORIGIN", "DEST"])
+        routes = np.array([self._routes.get(k, (np.nan,) * 3) for k in labels])[codes]
+        # Routes not in the training data use the caller's estimates.
+        elapsed = np.where(np.isnan(routes[:, 1]),
+                           df["CRS_ELAPSED_TIME"].to_numpy(dtype=float), routes[:, 1])
+        distance = np.where(np.isnan(routes[:, 0]),
+                            df["DISTANCE"].to_numpy(dtype=float), routes[:, 0])
+        offset = np.where(np.isnan(routes[:, 2]), np.nan_to_num(elapsed), routes[:, 2])
 
-    def _apply_route_delay_rate(self, df: pd.DataFrame) -> pd.DataFrame:
-        route_keys = list(zip(df["ORIGIN"], df["DEST"]))
-        df["route_delay_rate"] = [
-            self._route_delay_map.get(k, self._global_delay_rate)
-            for k in route_keys
-        ]
-        return df
+        dep = _hhmm_to_minutes(df["CRS_DEP_TIME"])
+        arr = (dep + offset).astype("int64") % 1440
+        out = pd.DataFrame({
+            "departure_minute": dep, "arrival_minute": arr,
+            "day_of_week": df["DayOfWeek"].to_numpy(), "month": df["Month"].to_numpy(),
+            "distance_miles": distance, "scheduled_minutes": elapsed,
+            "dep_hour": dep // 60, "arr_hour": arr // 60,
+        }, index=df.index)
+        for col in ("OP_CARRIER", "ORIGIN", "DEST", "TAIL_NUM"):
+            out[col] = df[col]
+        out["is_near_holiday"] = self._add_holiday_proximity(df[["FL_DATE"]].copy())["is_near_holiday"]
+        return out
 
-    def _compute_airline_delay_rate(self, df: pd.DataFrame) -> None:
-        """Fit smoothed per-airline delay rates from training data."""
-        _MIN = 100
-        global_rate = float(df["y"].mean())
-        self._global_airline_rate = global_rate
+    def _fit_busyness(self, base: pd.DataFrame, n_days: int) -> None:
+        for name, keys in (("origin_hourly_flights", ["ORIGIN", "dep_hour"]),
+                           ("dest_hourly_flights", ["DEST", "arr_hour"])):
+            codes, labels = key_codes(base, keys)
+            self._busyness[name] = dict(zip(labels, (np.bincount(codes) / n_days).tolist()))
 
-        grouped = (
-            df.groupby("OP_CARRIER")["y"]
-            .agg(["sum", "count"])
-            .reset_index()
-        )
-        grouped.columns = ["OP_CARRIER", "n_delayed", "n_total"]
-        weight = grouped["n_total"].clip(upper=_MIN) / _MIN
-        grouped["rate"] = (
-            weight * (grouped["n_delayed"] + 1) / (grouped["n_total"] + 2)
-            + (1 - weight) * global_rate
-        )
-        self._airline_delay_map = dict(zip(grouped["OP_CARRIER"], grouped["rate"]))
-        logger.info(
-            "Airline delay rates computed for %d carriers. Global: %.4f.",
-            len(self._airline_delay_map), global_rate,
-        )
-
-    def _apply_airline_delay_rate(self, df: pd.DataFrame) -> pd.DataFrame:
-        df["airline_delay_rate"] = (
-            df["OP_CARRIER"].map(self._airline_delay_map).fillna(self._global_airline_rate)
-        )
-        return df
+    def _add_busyness(self, base: pd.DataFrame) -> None:
+        for name, keys in (("origin_hourly_flights", ["ORIGIN", "dep_hour"]),
+                           ("dest_hourly_flights", ["DEST", "arr_hour"])):
+            codes, labels = key_codes(base, keys)
+            base[name] = np.array([self._busyness[name].get(k, 0.0) for k in labels])[codes]
 
     def _add_holiday_proximity(self, df: pd.DataFrame) -> pd.DataFrame:
         """Add binary ``is_near_holiday`` = 1 if within 2 days of a US federal holiday."""
@@ -196,20 +171,17 @@ class FeaturePipeline:
         flight_dates = pd.to_datetime(df[date_col])
         years = sorted(flight_dates.dt.year.unique().tolist())
 
-        if not self._holiday_set:
-            all_years = list(range(min(years) - 1, max(years) + 2))
-            self._holiday_set = _build_holiday_set(all_years)
-            logger.debug(
-                "Holiday set built for years %d-%d: %d holidays.",
-                min(all_years), max(all_years), len(self._holiday_set),
-            )
+        # Built from the dates being processed, never stored on the pipeline: a
+        # stored set is pickled with the training years and misses later ones.
+        all_years = list(range(min(years) - 1, max(years) + 2))
+        holiday_set = _build_holiday_set(all_years)
 
         # Convert holidays to same resolution as the datetime64 array
         # pandas >= 2.0 uses datetime64[us] (microseconds), not ns
         flight_arr = flight_dates.values
         dt_unit = np.datetime_data(flight_arr.dtype)[0]  # 'us', 'ns', etc.
         holiday_dt64 = np.array(
-            [np.datetime64(h.isoformat(), dt_unit) for h in self._holiday_set]
+            [np.datetime64(h.isoformat(), dt_unit) for h in holiday_set]
         )
         _CHUNK = 50_000
         _TIMEDELTA_2D = np.timedelta64(2, "D")
@@ -236,82 +208,47 @@ class FeaturePipeline:
     # ------------------------------------------------------------------
 
     def fit_transform(self, train_df: pd.DataFrame, target_col: str = "y") -> pd.DataFrame:
-        """Fit all encoders on training data and return the transformed frame.
-
-        Parameters
-        ----------
-        train_df : pd.DataFrame
-            Raw training dataframe.
-        target_col : str
-            Binary delay target column name.
-
-        Returns
-        -------
-        pd.DataFrame
-            Transformed training dataframe with all FEATURE_COLS present.
-        """
+        """Fit every table on training flights; return FEATURE_COLS plus the target."""
         logger.info("FeaturePipeline.fit_transform() on %d rows.", len(train_df))
-        df = train_df.copy()
-
-        logger.info("Step 1: Temporal cyclic features.")
-        df = add_temporal_features(df)
-
-        logger.info("Step 2: Haversine route distance.")
-        df = add_route_distance(df)
-
-        logger.info("Step 3: Historical delay rates.")
-        self._compute_route_delay_rate(df)
-        self._compute_airline_delay_rate(df)
-        df = self._apply_route_delay_rate(df)
-        df = self._apply_airline_delay_rate(df)
-
-        logger.info("Step 4: K-Fold target encoding.")
-        self._target_encoder = KFoldTargetEncoder(
-            cols=self.target_encode_cols, smoothing=self.smoothing,
-        )
-        df = self._target_encoder.fit_transform(df, target_col=target_col)
-
-        logger.info("Step 5: Holiday proximity.")
-        df = self._add_holiday_proximity(df)
-
+        self._fit_routes(train_df)
+        base = self._base_features(train_df)
+        self._fit_busyness(base, train_df["FL_DATE"].nunique())
+        self._add_busyness(base)
+        y = train_df[target_col].to_numpy()
+        rates = self._rates.fit_transform(base, y, train_df["FL_DATE"])
+        hidden = np.random.default_rng(self.seed).random(len(base)) < self.tail_mask_rate
+        rates.loc[hidden, "aircraft_delay_rate"] = np.nan
         self._is_fitted = True
-        logger.info("FeaturePipeline.fit_transform() complete. Shape: %s.", df.shape)
-        return df
+        return self._finish(base, rates).assign(**{target_col: y})
 
     def transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Apply all fitted transformations to val/test/production data.
-
-        Returns
-        -------
-        pd.DataFrame
-            Transformed dataframe with all FEATURE_COLS present.
-        """
+        """Apply the fitted tables to new flights."""
         if not self._is_fitted:
             raise RuntimeError("FeaturePipeline.transform() called before fit_transform().")
+        base = self._base_features(df)
+        self._add_busyness(base)
+        rates = self._rates.transform(base)
+        known = base["TAIL_NUM"].astype(str).isin(self._rates.tables["aircraft_delay_rate"].keys())
+        rates.loc[~known.to_numpy(), "aircraft_delay_rate"] = np.nan
+        return self._finish(base, rates)
 
-        logger.info("FeaturePipeline.transform() on %d rows.", len(df))
-        df = df.copy()
-        df = add_temporal_features(df)
-        df = add_route_distance(df)
-        df = self._apply_route_delay_rate(df)
-        df = self._apply_airline_delay_rate(df)
-        df = self._target_encoder.transform(df)
-        df = self._add_holiday_proximity(df)
-        logger.info("FeaturePipeline.transform() complete. Shape: %s.", df.shape)
-        return df
+    def _finish(self, base: pd.DataFrame, rates: pd.DataFrame) -> pd.DataFrame:
+        return pd.concat([base, rates], axis=1)[self.FEATURE_COLS].astype("float32")
+
+    def has_route(self, origin: str, dest: str) -> bool:
+        """Whether any training flight flew this route."""
+        return f"{origin}|{dest}" in self._routes
 
     def get_feature_names(self) -> List[str]:
         """Return the ordered list of final model feature column names."""
         return list(self.FEATURE_COLS)
 
     def save(self, dir_path: str | Path) -> None:
-        """Save all pipeline artifacts to a directory."""
+        """Save the fitted pipeline as ``pipeline.pkl``."""
         dir_path = Path(dir_path)
         dir_path.mkdir(parents=True, exist_ok=True)
         joblib.dump(self, dir_path / "pipeline.pkl")
         logger.info("FeaturePipeline saved to '%s/pipeline.pkl'.", dir_path)
-        if self._target_encoder is not None:
-            self._target_encoder.save(dir_path / "target_encoder.pkl")
 
     @classmethod
     def load(cls, dir_path: str | Path) -> "FeaturePipeline":

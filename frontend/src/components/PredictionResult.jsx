@@ -1,5 +1,6 @@
 import GaugeMeter from './GaugeMeter'
 import FactorsChart from './FactorsChart'
+import ForecastPanel from './ForecastPanel'
 
 const RISK_CONFIG = {
   Low:    { bg: 'bg-green-100 dark:bg-green-900/40',  text: 'text-green-700 dark:text-green-400',  icon: '🟢', border: 'border-green-200 dark:border-green-700' },
@@ -8,7 +9,7 @@ const RISK_CONFIG = {
 }
 
 export default function PredictionResult({ result }) {
-  const { delay_probability, risk_level, top_factors, threshold_used } = result
+  const { delay_probability, risk_level, top_factors, threshold_used, forecast } = result
   const risk = RISK_CONFIG[risk_level] || RISK_CONFIG.Medium
 
   return (
@@ -18,7 +19,7 @@ export default function PredictionResult({ result }) {
         <div className="flex flex-col sm:flex-row items-center gap-6">
           {/* Gauge */}
           <div className="flex-shrink-0">
-            <GaugeMeter probability={delay_probability} size={180} />
+            <GaugeMeter probability={delay_probability} riskLevel={risk_level} size={180} />
           </div>
 
           {/* Risk info */}
@@ -54,6 +55,8 @@ export default function PredictionResult({ result }) {
           </div>
         </div>
       </div>
+
+      <ForecastPanel forecast={forecast} />
 
       {/* Bottom section: SHAP factors */}
       <div className="p-6">

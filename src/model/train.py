@@ -17,28 +17,11 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score
 
+from src.features.pipeline import FeaturePipeline
+
 logger = logging.getLogger(__name__)
 
-# Features produced by the FeaturePipeline
-FEATURE_COLS = [
-    "CRS_DEP_TIME_sin",
-    "CRS_DEP_TIME_cos",
-    "DayOfWeek_sin",
-    "DayOfWeek_cos",
-    "Month_sin",
-    "Month_cos",
-    "departure_hour",
-    "route_distance_km",
-    "DISTANCE",
-    "CRS_ELAPSED_TIME",
-    "OP_CARRIER_te",
-    "ORIGIN_te",
-    "DEST_te",
-    "TAIL_NUM_te",
-    "route_delay_rate",
-    "airline_delay_rate",
-    "is_near_holiday",
-]
+FEATURE_COLS = FeaturePipeline.FEATURE_COLS
 
 
 def get_feature_cols(df: pd.DataFrame) -> list[str]:
@@ -62,12 +45,33 @@ def compute_class_weight(y: pd.Series) -> float:
     return float(weight)
 
 
+def default_params() -> dict:
+    """LightGBM parameters used unless Optuna-tuned ones are supplied."""
+    return {
+        "objective":         "binary",
+        "metric":            "auc",
+        "learning_rate":     0.05,
+        "num_leaves":        63,
+        "max_depth":         -1,          # unlimited — let num_leaves control complexity
+        "min_child_samples": 300,
+        "feature_fraction":  0.7,
+        "bagging_fraction":  0.8,
+        "bagging_freq":      1,
+        "lambda_l2":         5.0,
+        "scale_pos_weight":  1.0,         # No class weighting — tune threshold instead
+        "verbose":           -1,
+        "n_jobs":            -1,
+        "seed":              42,
+    }
+
+
 def train_lgbm(
     X_train: pd.DataFrame,
     y_train: pd.Series,
     X_val: pd.DataFrame,
     y_val: pd.Series,
     params: Optional[dict] = None,
+    max_rounds: int = 3000,
 ) -> tuple[lgb.Booster, dict]:
     """Train a LightGBM binary classifier.
 
@@ -77,6 +81,8 @@ def train_lgbm(
     X_val, y_val : validation features and labels
     params : dict, optional
         LightGBM parameters. Defaults applied when None.
+    max_rounds : int
+        Upper limit on boosting rounds; early stopping may end sooner.
 
     Returns
     -------
@@ -86,25 +92,7 @@ def train_lgbm(
     """
     scale_pos_weight = compute_class_weight(y_train)
 
-    default_params = {
-        "objective":         "binary",
-        "metric":            "auc",
-        "learning_rate":     0.03,
-        "num_leaves":        127,
-        "max_depth":         -1,          # unlimited — let num_leaves control complexity
-        "min_child_samples": 50,
-        "feature_fraction":  0.8,
-        "bagging_fraction":  0.8,
-        "bagging_freq":      5,
-        "lambda_l1":         0.1,
-        "lambda_l2":         1.0,
-        "scale_pos_weight":  1.0,         # No class weighting — tune threshold instead
-        "verbose":           -1,
-        "n_jobs":            -1,
-        "seed":              42,
-    }
-    if params is not None:
-        default_params.update(params)
+    lgb_params = {**default_params(), **(params or {})}
 
     train_data = lgb.Dataset(X_train, label=y_train)
     val_data   = lgb.Dataset(X_val,   label=y_val, reference=train_data)
@@ -114,11 +102,11 @@ def train_lgbm(
         lgb.log_evaluation(period=100),
     ]
 
-    logger.info("Starting LightGBM training (num_boost_round=3000, early_stopping=100)...")
+    logger.info("Starting LightGBM training (up to %d rounds, early_stopping=100)...", max_rounds)
     model = lgb.train(
-        default_params,
+        lgb_params,
         train_data,
-        num_boost_round=3000,
+        num_boost_round=max_rounds,
         valid_sets=[val_data],
         valid_names=["val"],
         callbacks=callbacks,
@@ -134,7 +122,7 @@ def train_lgbm(
     history = {
         "best_iteration": model.best_iteration,
         "pr_auc_val": pr_auc_val,
-        "params": default_params,
+        "params": lgb_params,
     }
     return model, history
 

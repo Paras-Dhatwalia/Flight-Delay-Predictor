@@ -13,6 +13,7 @@ import streamlit as st
 
 from core import (
     load_model,
+    load_weather,
     build_raw_df,
     run_prediction,
     _lookup_distance,
@@ -26,6 +27,7 @@ from components import (
     render_flight_form,
     render_boarding_pass,
     render_risk_banner,
+    render_forecast,
     render_shap_section,
     render_route_globe,
     create_gauge,
@@ -75,11 +77,12 @@ def main() -> None:
                 dep_dt, fd["tail"] or "UNKNOWN",
             )
 
-            st.write("Running model inference...")
+            st.write("Checking the weather forecast and running the model...")
             try:
                 results = run_prediction(
                     model, pipeline, explainer,
-                    feat_names, threshold, raw_df,
+                    feat_names, threshold, raw_df, params,
+                    weather=load_weather(),
                 )
             except Exception as e:
                 st.error(f"Prediction failed: {e}")
@@ -112,7 +115,7 @@ def main() -> None:
         g_col, r_col = st.columns([1, 1.2])
         with g_col:
             st.plotly_chart(
-                create_gauge(res["probability"]),
+                create_gauge(res["probability"], res["threshold"], res["high_threshold"]),
                 use_container_width=True,
                 config={"displayModeBar": False},
             )
@@ -121,6 +124,11 @@ def main() -> None:
                 res["risk_level"], res["probability"],
                 res["route_rate"], res["airline_rate"], res["threshold"],
             )
+
+        render_forecast(res["forecast"], fd["origin"], fd["destination"])
+        if not res["known_route"]:
+            st.info("No airline in the training data flew this route nonstop in 2024, "
+                    "so this estimate is less specific.")
 
         # Probability / Threshold metrics
         m1, m2 = st.columns(2)

@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import threading
 import time
 from contextlib import asynccontextmanager
 
@@ -62,6 +63,9 @@ async def lifespan(app: FastAPI):
         mdl = model_module.get_model()
         if mdl.is_loaded:
             logger.info("Model ready. Version: %s", mdl.get_version())
+            if mdl.weather is not None:
+                # Fetch the forecast now so the first request doesn't wait for it
+                threading.Thread(target=mdl.weather.live.get, daemon=True).start()
         else:
             logger.warning("Model failed to load. /predict will return 503.")
     except Exception as exc:
@@ -163,10 +167,17 @@ async def root() -> RedirectResponse:
     return RedirectResponse(url="/docs")
 
 
-@app.get("/health", response_model=HealthResponse, tags=["Operations"])
-async def health() -> HealthResponse:
-    """Return service health and model readiness."""
+@app.get(
+    "/health",
+    response_model=HealthResponse,
+    tags=["Operations"],
+    responses={503: {"model": HealthResponse}},
+)
+async def health(response: Response) -> HealthResponse:
+    """Return service health and model readiness (503 when the model is not loaded)."""
     mdl = model_module.get_model()
+    if not mdl.is_loaded:
+        response.status_code = 503
     return HealthResponse(
         status="ok" if mdl.is_loaded else "degraded",
         model_loaded=mdl.is_loaded,
@@ -184,7 +195,7 @@ async def health() -> HealthResponse:
         503: {"model": ErrorResponse},
     },
 )
-async def predict(request_body: PredictRequest) -> PredictResponse:
+def predict(request_body: PredictRequest) -> PredictResponse:
     """Predict flight delay probability with SHAP feature explanations."""
     t_start = time.perf_counter()
     request_hash = hashlib.sha256(request_body.model_dump_json().encode()).hexdigest()[:16]
@@ -201,22 +212,23 @@ async def predict(request_body: PredictRequest) -> PredictResponse:
         )
 
     raw_df = features.request_to_raw_df(request_body)
-    probability, prediction, risk_level, shap_factors = mdl.predict(raw_df)
+    result = mdl.predict(raw_df)
 
     latency_ms = (time.perf_counter() - t_start) * 1_000
     logger.info(
         "[%s] prediction=%d prob=%.4f risk=%s latency=%.1fms",
-        request_hash, prediction, probability, risk_level, latency_ms,
+        request_hash, result["prediction"], result["probability"], result["risk_level"], latency_ms,
     )
     if latency_ms > 200:
         logger.warning("[%s] Latency %.1fms exceeded 200ms target.", request_hash, latency_ms)
 
     return PredictResponse(
-        delay_probability=round(probability, 4),
-        prediction=prediction,
-        risk_level=risk_level,
-        top_factors=[FactorItem(**f) for f in shap_factors],
-        threshold_used=mdl.threshold,
+        delay_probability=round(result["probability"], 4),
+        prediction=result["prediction"],
+        risk_level=result["risk_level"],
+        top_factors=[FactorItem(**f) for f in result["top_factors"]],
+        threshold_used=result["threshold"],
+        forecast=result["forecast"],
     )
 
 

@@ -1,14 +1,11 @@
 import { RadialBarChart, RadialBar, PolarAngleAxis } from 'recharts'
 
-const getColor = (probability) => {
-  if (probability < 0.3) return '#22c55e'   // green
-  if (probability <= 0.6) return '#eab308'  // yellow
-  return '#ef4444'                           // red
-}
+// Colour follows the API's risk level so the gauge and badge always agree
+const COLORS = { Low: '#22c55e', Medium: '#eab308', High: '#ef4444' }
 
-export default function GaugeMeter({ probability, size = 200 }) {
+export default function GaugeMeter({ probability, riskLevel, size = 200 }) {
   const pct = Math.round(probability * 100)
-  const color = getColor(probability)
+  const color = COLORS[riskLevel] || COLORS.Medium
   const data = [{ value: pct, fill: color }]
 
   return (

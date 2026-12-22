@@ -19,6 +19,10 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from src.utils.calibration import Calibration, to_percentage_points
+from src.weather.predictor import WeatherPredictor
+from src.utils.risk import DEFAULT_HIGH, risk_level as to_risk_level
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -38,8 +42,6 @@ except ImportError:
     _SHAP_AVAILABLE = False
     logger.warning("shap not installed; SHAP factors will be unavailable.")
 
-RISK_LOW_THRESHOLD  = 0.3
-RISK_HIGH_THRESHOLD = 0.6
 TOP_N_FACTORS = 5
 
 
@@ -60,6 +62,9 @@ class FlightDelayModel:
     def __init__(self, artifacts_dir: str | Path) -> None:
         self.artifacts_dir = Path(artifacts_dir)
         self.threshold: float = 0.5
+        self.high_threshold: float = DEFAULT_HIGH
+        self.calibration = Calibration()
+        self.weather: Optional[WeatherPredictor] = None
         self.version: str = "unknown"
         self.is_loaded: bool = False
 
@@ -77,7 +82,7 @@ class FlightDelayModel:
     def _latest_file(self, glob: str) -> Optional[Path]:
         candidates = sorted(
             self.artifacts_dir.glob(glob),
-            key=lambda p: p.stat().st_mtime,
+            key=lambda p: p.name,  # names are timestamped; file times change when copied
             reverse=True,
         )
         return candidates[0] if candidates else None
@@ -95,6 +100,9 @@ class FlightDelayModel:
                 with params_path.open() as fh:
                     params = json.load(fh)
                 self.threshold = float(params.get("threshold", self.threshold))
+                self.high_threshold = float(params.get("high_threshold", self.high_threshold))
+                self.calibration = Calibration.from_params(params)
+                self.weather = WeatherPredictor.load(self.artifacts_dir, params)
                 logger.info("Loaded params.json; threshold=%.3f", self.threshold)
             except Exception as exc:
                 logger.warning("Could not read params.json: %s", exc)
@@ -143,12 +151,13 @@ class FlightDelayModel:
 
     def predict(
         self, raw_df: pd.DataFrame
-    ) -> tuple[float, int, str, list[dict]]:
+    ) -> dict:
         """Run inference on a raw (pre-pipeline) feature DataFrame.
 
         Returns
         -------
-        (probability, prediction, risk_level, top_factors)
+        dict with probability, prediction, risk_level, top_factors, threshold and
+        forecast (None when no weather forecast covers the flight)
         """
         if not self.is_loaded:
             raise RuntimeError("Model is not loaded. Check artifacts directory.")
@@ -159,18 +168,38 @@ class FlightDelayModel:
         except Exception as exc:
             raise ValueError(f"Feature pipeline transform failed: {exc}") from exc
 
+        if self.weather is not None:
+            w = self.weather.predict(raw_df, transformed)
+            if w is not None:
+                return {
+                    "probability": w["probability"],
+                    "prediction": int(w["probability"] >= w["threshold"]),
+                    "risk_level": to_risk_level(w["probability"], w["threshold"], w["high_threshold"]),
+                    "top_factors": self._top(to_percentage_points(w["shap"], w["base_value"])),
+                    "threshold": w["threshold"],
+                    "forecast": w["forecast"],
+                }
+
         # Select and align feature columns
         feat_df = self._align_features(transformed)
 
         # Probability
         raw_probs = self._model.predict(feat_df)
-        probability = float(np.clip(raw_probs[0], 0.0, 1.0))
+        probability = float(self.calibration.probability(raw_probs[0]))
 
-        prediction = int(probability >= self.threshold)
-        risk_level = self._risk_level(probability)
-        top_factors = self._shap_factors(feat_df)
+        return {
+            "probability": probability,
+            "prediction": int(probability >= self.threshold),
+            "risk_level": to_risk_level(probability, self.threshold, self.high_threshold),
+            "top_factors": self._shap_factors(feat_df),
+            "threshold": self.threshold,
+            "forecast": None,
+        }
 
-        return probability, prediction, risk_level, top_factors
+    @staticmethod
+    def _top(points: dict) -> list[dict]:
+        pairs = sorted(points.items(), key=lambda x: abs(x[1]), reverse=True)
+        return [{"feature": n, "impact": round(v, 6)} for n, v in pairs[:TOP_N_FACTORS]]
 
     def get_version(self) -> str:
         return self.version
@@ -193,14 +222,6 @@ class FlightDelayModel:
         )
         return transformed
 
-    @staticmethod
-    def _risk_level(probability: float) -> str:
-        if probability < RISK_LOW_THRESHOLD:
-            return "Low"
-        if probability <= RISK_HIGH_THRESHOLD:
-            return "Medium"
-        return "High"
-
     def _shap_factors(self, feat_df: pd.DataFrame) -> list[dict]:
         if self._explainer is None:
             return []
@@ -211,8 +232,9 @@ class FlightDelayModel:
             else:
                 sv = np.array(shap_vals[0])
             names = list(feat_df.columns) if len(feat_df.columns) else [f"f{i}" for i in range(len(sv))]
-            pairs = sorted(zip(names, sv.tolist()), key=lambda x: abs(x[1]), reverse=True)
-            return [{"feature": n, "impact": round(v, 6)} for n, v in pairs[:TOP_N_FACTORS]]
+            base = float(np.ravel(self._explainer.expected_value)[-1])
+            points = to_percentage_points(*self.calibration.shap(dict(zip(names, sv.tolist())), base))
+            return self._top(points)
         except Exception as exc:
             logger.warning("SHAP computation failed: %s", exc)
             return []

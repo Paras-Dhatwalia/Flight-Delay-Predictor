@@ -8,18 +8,20 @@ from __future__ import annotations
 
 from typing import Dict, Tuple
 
-# ─── Risk Thresholds ─────────────────────────────────────────
-RISK_LOW: float = 0.3
-RISK_HIGH: float = 0.6
-
 # ─── Airlines ────────────────────────────────────────────────
+# Exactly the 15 operating carriers in the 2024 BTS training data. Regional
+# carriers fly under a major airline's brand but have their own delay rates.
 AIRLINES: Dict[str, str] = {
     "AA": "American Airlines",  "DL": "Delta Air Lines",
     "UA": "United Airlines",    "WN": "Southwest Airlines",
     "B6": "JetBlue Airways",    "AS": "Alaska Airlines",
     "NK": "Spirit Airlines",    "F9": "Frontier Airlines",
     "G4": "Allegiant Air",      "HA": "Hawaiian Airlines",
-    "SY": "Sun Country Airlines",
+    "9E": "Endeavor Air (Delta Connection)",
+    "MQ": "Envoy Air (American Eagle)",
+    "OH": "PSA Airlines (American Eagle)",
+    "OO": "SkyWest Airlines (regional)",
+    "YX": "Republic Airways (regional)",
 }
 
 # ─── Airports ────────────────────────────────────────────────
@@ -43,23 +45,50 @@ AIRPORTS: Dict[str, str] = {
 
 # ─── Feature Name Translation ────────────────────────────────
 FEATURE_DISPLAY: Dict[str, str] = {
-    "CRS_DEP_TIME_sin":  "Departure time pattern",
-    "CRS_DEP_TIME_cos":  "Departure time pattern",
-    "DayOfWeek_sin":     "Day of week effect",
-    "DayOfWeek_cos":     "Day of week effect",
-    "Month_sin":         "Seasonal trend",
-    "Month_cos":         "Seasonal trend",
-    "departure_hour":    "Hour of departure",
-    "route_distance_km": "Route distance",
-    "DISTANCE":          "Flight distance",
-    "CRS_ELAPSED_TIME":  "Scheduled duration",
-    "OP_CARRIER_te":     "Airline reliability",
-    "ORIGIN_te":         "Origin airport tendency",
-    "DEST_te":           "Destination airport tendency",
-    "TAIL_NUM_te":       "Aircraft history",
-    "route_delay_rate":  "Route delay history",
-    "airline_delay_rate":"Airline delay history",
-    "is_near_holiday":   "Holiday proximity",
+    "departure_minute":          "Departure time",
+    "arrival_minute":            "Arrival time",
+    "day_of_week":               "Day of week",
+    "month":                     "Month",
+    "is_near_holiday":           "Holiday proximity",
+    "distance_miles":            "Flight distance",
+    "scheduled_minutes":         "Scheduled duration",
+    "origin_hourly_flights":     "Origin airport traffic",
+    "dest_hourly_flights":       "Destination airport traffic",
+    "airline_delay_rate":        "Airline delay history",
+    "origin_delay_rate":         "Origin airport history",
+    "dest_delay_rate":           "Destination airport history",
+    "route_delay_rate":          "Route delay history",
+    "aircraft_delay_rate":       "Aircraft history",
+    "origin_hour_delay_rate":    "Origin at this hour",
+    "dest_hour_delay_rate":      "Destination at this hour",
+    "airline_hour_delay_rate":   "Airline at this hour",
+    "airline_origin_delay_rate": "Airline at origin airport",
+    "airline_route_delay_rate":  "Airline on this route",
+    # Weather model only
+    "origin_temp_f": "Origin temperature",
+    "origin_wind_kt": "Origin wind",
+    "origin_gust_kt": "Origin wind gusts",
+    "origin_thunder_pct": "Origin thunderstorms",
+    "origin_precip_pct": "Origin rain or snow chance",
+    "origin_precip_in": "Origin rain amount",
+    "origin_snow_in": "Origin snow",
+    "origin_ceiling_100ft": "Origin cloud height",
+    "origin_low_ceiling_pct": "Origin low cloud",
+    "origin_low_visibility_pct": "Origin poor visibility",
+    "dest_temp_f": "Destination temperature",
+    "dest_wind_kt": "Destination wind",
+    "dest_gust_kt": "Destination wind gusts",
+    "dest_thunder_pct": "Destination thunderstorms",
+    "dest_precip_pct": "Destination rain or snow chance",
+    "dest_precip_in": "Destination rain amount",
+    "dest_snow_in": "Destination snow",
+    "dest_ceiling_100ft": "Destination cloud height",
+    "dest_low_ceiling_pct": "Destination low cloud",
+    "dest_low_visibility_pct": "Destination poor visibility",
+    "airline_network_gust_kt": "Airline network wind gusts",
+    "airline_network_thunder_pct": "Airline network thunderstorms",
+    "airline_network_low_ceiling_pct": "Airline network low cloud",
+    "airline_network_snow_in": "Airline network snow",
 }
 
 # ─── Airline Visual Branding (actual boarding-pass colour schemes) ──
@@ -84,8 +113,6 @@ AIRLINE_BRANDS: Dict[str, Dict[str, str]] = {
             "logo": "https://images.kiwi.com/airlines/64/G4.png"},
     "HA": {"color": "#4B2D89", "color2": "#CE0C88", "text": "#fff",
             "logo": "https://images.kiwi.com/airlines/64/HA.png"},
-    "SY": {"color": "#F58232", "color2": "#004885", "text": "#fff",
-            "logo": "https://images.kiwi.com/airlines/64/SY.png"},
 }
 _DEFAULT_BRAND: Dict[str, str] = {
     "color": "#38bdf8", "color2": "#1e3a5f", "text": "#fff", "logo": ""

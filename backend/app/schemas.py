@@ -60,7 +60,22 @@ class PredictRequest(BaseModel):
 
 class FactorItem(BaseModel):
     feature: str
-    impact: float
+    impact: float = Field(..., description="Change in delay probability, e.g. 0.03 = +3 points")
+
+
+class AirportForecast(BaseModel):
+    temp_f: Optional[float]
+    gust_kt: Optional[float]
+    thunder_pct: Optional[float]
+    precip_pct: Optional[float]
+    snow_in: Optional[float]
+    low_ceiling_pct: Optional[float]
+
+
+class Forecast(BaseModel):
+    issued: str = Field(..., description="When NOAA issued the forecast (UTC)")
+    origin: AirportForecast
+    dest: AirportForecast
 
 
 class PredictResponse(BaseModel):
@@ -69,6 +84,8 @@ class PredictResponse(BaseModel):
     risk_level: str           = Field(..., description="Low | Medium | High")
     top_factors: list[FactorItem] = Field(..., description="Top SHAP feature contributions")
     threshold_used: float     = Field(..., description="Decision threshold applied")
+    forecast: Optional[Forecast] = Field(
+        None, description="NOAA forecast used, or null when none covers the flight")
 
 
 class HealthResponse(BaseModel):

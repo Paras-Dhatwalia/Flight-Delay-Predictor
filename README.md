@@ -20,11 +20,14 @@ Binary classification — predict whether a flight arrives **≥15 minutes late*
 
 | Feature Group | Features | Method |
 |---|---|---|
-| Temporal | Dep. time, day of week, month | Cyclic sin/cos encoding |
-| Categorical | Airline, origin, dest, tail# | K-Fold target encoding (λ=20) |
-| Geospatial | Route distance | Haversine great-circle formula |
-| Historical | Route delay rate, airline delay rate | Smoothed rolling aggregates |
+| Schedule | Departure and arrival time, day of week, month | Plain numbers |
+| Route | Distance, scheduled minutes | Typical values per route, from past flights |
+| Airport traffic | Usual flights per hour at both airports | Average from past flights |
+| Delay history | Airline, airports, route, aircraft, and combinations such as airport by hour and airline by route | Smoothed rates; out-of-fold in training |
 | Calendar | Holiday proximity | Binary flag (±2 days of US holidays) |
+| Weather (when a forecast covers the flight) | Wind, gusts, thunderstorms, rain, snow and low cloud at both airports, plus conditions across the airline's network | NOAA National Blend of Models |
+
+The app and the training code build these through the same `FeaturePipeline`, so both see the same inputs.
 
 **T-24h Rule (strict):** every feature is knowable 24 hours before departure. No post-departure information is used.
 
@@ -45,9 +48,9 @@ docker-compose up --build
 
 **Backend:**
 ```bash
+# Run from the project root: the saved pipeline needs the src/ package
 pip install -r requirements.txt
-cd backend
-ARTIFACTS_DIR=./artifacts uvicorn app.main:app --reload --port 8000
+ARTIFACTS_DIR=backend/artifacts uvicorn backend.app.main:app --reload --port 8000
 ```
 
 **Frontend:**
@@ -57,6 +60,19 @@ npm install
 VITE_API_URL=http://localhost:8000 npm run dev
 ```
 
+**Tests:**
+```bash
+python -m pytest
+```
+
+## Weather
+
+There are two models. The **weather model** is used when a NOAA forecast covers the flight, which is up to about 3 days ahead. Otherwise, or if NOAA can't be reached, the **base model** uses flight history alone. The response says which one was used: `forecast` is `null` when weather wasn't included.
+
+Training only uses forecasts issued at least 25 hours before departure, exactly as NOAA published them at the time. The live app uses the newest forecast, refreshed every 6 hours (a 30 MB download, about 3 seconds, kept in memory).
+
+Forecasts: [NOAA National Blend of Models](https://registry.opendata.aws/noaa-nbm). This project is not affiliated with or endorsed by NOAA.
+
 ## Training Pipeline
 
 ### 1. Get data
@@ -65,17 +81,25 @@ https://www.transtats.bts.gov/DL_SelectFields.aspx?gnoyr_VQ=FGJ
 
 Required fields: `FL_DATE`, `OP_CARRIER`, `ORIGIN`, `DEST`, `CRS_DEP_TIME`, `CRS_ARR_TIME`, `CRS_ELAPSED_TIME`, `ArrDelay`, `DepDelay`, `TAIL_NUM`, `DISTANCE`, `Year`, `Month`, `DayofMonth`, `DayOfWeek`
 
-### 2. Train model
+### 2. Get past weather forecasts
 
 ```bash
-# Basic training
-python -m src.model.train data/flights_2023.csv backend/artifacts/
-
-# With Optuna hyperparameter tuning (50 trials)
-python -m src.model.optimize data/flights_2023.csv 50 backend/artifacts/
+python -m src.weather.archive 2024 Dataset/weather_2024.parquet
 ```
 
-### 3. Evaluate
+This reads about 11 GB from NOAA's public archive and keeps about 18 MB. No account or key is needed. Without this file, only the base model is trained.
+
+### 3. Train model
+
+Put one CSV per month in `Dataset/extracted/` as `month_1.csv` to `month_12.csv`, then:
+
+```bash
+python run_training.py
+```
+
+This first trains on January to August, calibrates on September and October, and scores November and December once (the numbers to quote, in `reports/test_metrics.json`). It then trains the final model on all 12 months. That model's calibration and risk cut-offs come from held-out weeks across the year.
+
+### 4. Evaluate
 
 ```python
 from src.model.evaluate import evaluate_model
@@ -100,13 +124,23 @@ flight-delay-predictor/
 │   │   ├── cyclic.py               # Sin/cos time encoding
 │   │   ├── target_encoding.py      # K-Fold smoothed target encoding
 │   │   ├── geospatial.py           # Haversine distance
+│   │   ├── rates.py                # Smoothed delay rates
 │   │   └── pipeline.py             # Full feature pipeline
 │   ├── model/
 │   │   ├── train.py                # LightGBM training
 │   │   ├── evaluate.py             # PR-AUC, SHAP, calibration plots
 │   │   └── optimize.py             # Optuna hyperparameter tuning
+│   ├── weather/
+│   │   ├── nbm.py                  # NOAA forecast download + parsing
+│   │   ├── archive.py              # Past forecasts for training
+│   │   ├── features.py             # Forecast → model features
+│   │   ├── live.py                 # Newest forecast, kept in memory
+│   │   ├── predictor.py            # Weather model used by both apps
+│   │   └── airports.json           # Forecast station + time zone per airport
 │   └── utils/
-│       └── leakage_check.py        # Feature audit
+│       ├── leakage_check.py        # Feature audit
+│       ├── calibration.py          # Score → probability, SHAP → points
+│       └── risk.py                 # Probability → Low/Medium/High
 ├── backend/
 │   ├── Dockerfile
 │   ├── requirements.txt
@@ -128,7 +162,8 @@ flight-delay-predictor/
 │       │   ├── FactorsChart.jsx
 │       │   ├── LoadingSkeleton.jsx
 │       │   └── ErrorToast.jsx
-│       └── utils/api.js
+│       └── utils/                  # api.js, featureLabels.js
+├── tests/                          # pytest suite
 ├── docker-compose.yml
 ├── requirements.txt
 └── README.md
@@ -141,32 +176,42 @@ flight-delay-predictor/
 ```json
 // Request
 {
-  "airline": "AA",
-  "origin": "JFK",
-  "destination": "LAX",
-  "scheduled_departure": "2026-07-12T14:30:00",
-  "tail_number": "N123AA"
+  "airline": "F9",
+  "origin": "MCO",
+  "destination": "EWR",
+  "scheduled_departure": "2027-07-10T20:30:00",
+  "tail_number": null
 }
 
-// Response
+// Response (top_factors shortened)
 {
-  "delay_probability": 0.67,
+  "delay_probability": 0.4339,
   "prediction": 1,
   "risk_level": "High",
   "top_factors": [
-    {"feature": "airline_delay_rate", "impact": 0.15},
-    {"feature": "departure_hour",     "impact": 0.12},
-    {"feature": "route_distance_km",  "impact": 0.08}
+    {"feature": "month",                   "impact": 0.0941},
+    {"feature": "airline_hour_delay_rate", "impact": 0.0527}
   ],
-  "threshold_used": 0.5
+  "threshold_used": 0.2013,
+  "forecast": null
 }
 ```
 
-**Risk levels:** Low (<0.3) · Medium (0.3–0.6) · High (>0.6)
+`impact` is the change in delay probability: 0.0941 means +9.4 percentage points.
+
+**Risk levels** (cut-offs are set during training and saved in `params.json`):
+
+| Level | With weather: probability | Share of flights | Actually late | Without weather: probability | Share of flights | Actually late |
+|---|---|---|---|---|---|---|
+| Low | below 22% | 65% | 13% | below 20% | 56% | 14% |
+| Medium | 22%-40% | 25% | 29% | 20%-36% | 34% | 27% |
+| High | above 40% | 10% | 51% | above 36% | 10% | 42% |
+
+Shares and late rates are from held-out weeks of 2024.
 
 ### GET /health
 
-Returns model status and version.
+Returns model status and version. Responds with 503 when the model is not loaded.
 
 ## Design Decisions
 
@@ -175,17 +220,24 @@ Returns model status and version.
 | LightGBM over deep learning | Handles mixed types natively, trains fast, interpretable via SHAP |
 | PR-AUC as primary metric | Flight delays are ~20% base rate — PR-AUC more informative than ROC-AUC on imbalanced data |
 | Temporal split (no shuffle) | Simulates real deployment — model only ever sees future flights at inference |
-| `scale_pos_weight` for imbalance | Native LightGBM parameter; no SMOTE needed |
-| K-Fold target encoding | Prevents target leakage from naive mean encoding of categoricals |
-| Threshold selection | Plot PR curve and pick threshold per operational preference (catch more delays vs. fewer false alarms) |
+| Out-of-fold delay rates | A flight's own result never reaches its own features |
+| Calibrated probabilities | Raw scores were too high; a straight-line correction in log-odds fixes that and keeps SHAP values additive |
+| Threshold selection | Maximises F1 on held-out flights |
 
-## Expected Performance
+## Performance
 
-| Metric | Target |
-|---|---|
-| PR-AUC | >0.35 (realistic without real-time weather) |
-| Latency | <200ms per prediction |
-| Data leakage | Zero — verified by blacklist check + SHAP audit |
+Trained on January to August 2024, tested once on November and December 2024 (1.16 million flights), without tail numbers:
+
+| Metric | Original model | Base model | Weather model | Reference |
+|---|---|---|---|---|
+| PR-AUC | 0.232 | 0.248 | **0.336** | 0.179 for random guessing |
+| ROC-AUC | 0.599 | 0.618 | **0.667** | 0.5 for random guessing |
+| Brier score (lower is better) | 0.151 | 0.145 | **0.139** | 0.147 for always quoting the average |
+
+In this test the weather model understated the risk on stormy days (`reports/calibration_curve.png`), because it was calibrated on a calm September and October. The shipped version is calibrated on weeks from the whole year.
+
+The original model's figures were measured with tail numbers, which helped it slightly.
+The shipped models are then retrained on all 12 months. All data is from 2024, so year-to-year changes are untested.
 
 ## License
 

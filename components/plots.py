@@ -8,11 +8,14 @@ import streamlit as st
 
 from config import FEATURE_DISPLAY
 from core import sigmoid
+from src.utils.risk import risk_level
 
 
-def create_gauge(prob: float) -> go.Figure:
+def create_gauge(prob: float, threshold: float, high_threshold: float) -> go.Figure:
     """Semi-circle gauge chart for delay probability."""
-    color = "#16a34a" if prob < 0.3 else ("#ca8a04" if prob < 0.6 else "#dc2626")
+    color = {"Low": "#16a34a", "Medium": "#ca8a04", "High": "#dc2626"}[
+        risk_level(prob, threshold, high_threshold)]
+    low, high = threshold * 100, high_threshold * 100
     fig = go.Figure(go.Indicator(
         mode="gauge+number", value=prob * 100,
         number={"suffix": "%", "font": {"color": "#1a1a1a", "size": 42}},
@@ -23,9 +26,9 @@ def create_gauge(prob: float) -> go.Figure:
             "bar": {"color": color, "thickness": 0.75},
             "bgcolor": "#FFFFFF", "borderwidth": 0,
             "steps": [
-                {"range": [0, 30],   "color": "rgba(34,197,94,0.1)"},
-                {"range": [30, 60],  "color": "rgba(234,179,8,0.1)"},
-                {"range": [60, 100], "color": "rgba(239,68,68,0.1)"},
+                {"range": [0, low],    "color": "rgba(34,197,94,0.1)"},
+                {"range": [low, high], "color": "rgba(234,179,8,0.1)"},
+                {"range": [high, 100], "color": "rgba(239,68,68,0.1)"},
             ],
         },
     ))
@@ -127,7 +130,7 @@ The model uses **SHAP (SHapley Additive exPlanations)** to decompose
 each prediction into individual feature contributions.
 
 **Reading the waterfall chart:**
-- The **baseline** ({bp*100:.0f}%) is the average delay rate across all training flights
+- The **baseline** ({bp*100:.0f}%) is the model's starting point, close to the average delay rate
 - Each bar shows how a specific factor **pushes the prediction up or down**
   from that baseline
 - **Red bars** = factors increasing delay risk for your flight

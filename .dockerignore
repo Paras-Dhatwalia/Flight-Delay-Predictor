@@ -1,0 +1,6 @@
+# Build context for backend/Dockerfile: only backend/ and src/ are needed.
+*
+!backend
+!src
+backend/artifacts
+**/__pycache__

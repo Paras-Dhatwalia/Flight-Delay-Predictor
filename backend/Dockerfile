@@ -1,3 +1,5 @@
+# Build from the project root so src/ is available:
+#   docker build -f backend/Dockerfile .
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -8,10 +10,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app/ ./app/
+COPY backend/app/ ./app/
+
+# pipeline.pkl is unpickled into classes defined in src/, so it must be in the image
+COPY src/ ./src/
 
 # Artifacts directory — mount at runtime or bake in with COPY
 RUN mkdir -p /app/artifacts

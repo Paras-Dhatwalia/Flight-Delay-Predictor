@@ -46,7 +46,7 @@ def render_flight_form() -> Tuple[bool, Dict[str, Any]]:
     c1, c2 = st.columns(2)
     with c1:
         st.button(
-            "🎯 Try: High-Risk Flight", use_container_width=True,
+            "🌆 Try: Evening Flight", use_container_width=True,
             on_click=_load_example,
             kwargs=dict(
                 _def_al="NK", _def_or="EWR", _def_de="ORD",
@@ -56,12 +56,12 @@ def render_flight_form() -> Tuple[bool, Dict[str, Any]]:
         )
     with c2:
         st.button(
-            "✅ Try: Low-Risk Flight", use_container_width=True,
+            "🌅 Try: Early Morning Flight", use_container_width=True,
             on_click=_load_example,
             kwargs=dict(
                 _def_al="DL", _def_or="ATL", _def_de="JFK",
                 _def_dt=date.today() + timedelta(days=3),
-                _def_tm=time(10, 15), _def_tl="",
+                _def_tm=time(6, 15), _def_tl="",
             ),
         )
 

@@ -39,6 +39,7 @@ def evaluate_model(
     X_test: pd.DataFrame,
     y_test: pd.Series,
     threshold: float = 0.5,
+    calibration=None,
     output_dir: Optional[Path] = None,
 ) -> dict:
     """Evaluate a LightGBM model and return a full metrics dict.
@@ -68,6 +69,8 @@ def evaluate_model(
         output_dir.mkdir(parents=True, exist_ok=True)
 
     y_prob = model.predict(X_test)
+    if calibration is not None:
+        y_prob = calibration.probability(y_prob)
     y_pred = (y_prob >= threshold).astype(int)
 
     # --- Core metrics ---

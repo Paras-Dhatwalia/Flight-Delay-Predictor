@@ -126,3 +126,22 @@ def render_risk_banner(
         {"<div class='risk-detail' style='margin-top:6px;'>" + ctx_html + "</div>" if ctx_html else ""}
         <div class="risk-tip">💡 {tip}</div>
     </div>""", unsafe_allow_html=True)
+
+
+def render_forecast(forecast: Optional[dict], origin: str, dest: str) -> None:
+    """Weather used for this prediction, or why none was used."""
+    if forecast is None:
+        st.info("🌦️ Weather isn't included: either the flight is outside the 3 days NOAA's "
+                "forecasts cover, or NOAA can't be reached. This estimate uses flight history only.")
+        return
+    st.markdown("#### 🌦️ Forecast used")
+    for col, code, end in zip(st.columns(2), (origin, dest), ("origin", "dest")):
+        w = forecast[end]
+        parts = [f"{w['temp_f']:.0f}°F" if w["temp_f"] is not None else None,
+                 f"gusts {w['gust_kt']:.0f} kt",
+                 f"rain or snow {w['precip_pct']:.0f}%" if w["precip_pct"] is not None else None,
+                 f"thunderstorms {w['thunder_pct']:.0f}%" if w["thunder_pct"] is not None else None,
+                 f"low cloud {w['low_ceiling_pct']:.0f}%" if w["low_ceiling_pct"] is not None else None,
+                 f"snow {w['snow_in']:.1f} in" if w["snow_in"] else None]
+        col.markdown(f"**{code}**: " + " · ".join(p for p in parts if p))
+    st.caption(f"NOAA National Blend of Models, issued {forecast['issued']}")
