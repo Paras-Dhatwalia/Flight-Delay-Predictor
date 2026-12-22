@@ -2,8 +2,9 @@ import GaugeMeter from './GaugeMeter'
 import FactorsChart from './FactorsChart'
 import ForecastPanel from './ForecastPanel'
 import { riskStyle } from '../utils/risk'
+import { sunHeights } from '../utils/sunHeights'
 
-export default function PredictionResult({ result }) {
+export default function PredictionResult({ result, flight }) {
   const { delay_probability, risk_level, top_factors, threshold_used, forecast } = result
 
   return (
@@ -43,7 +44,7 @@ export default function PredictionResult({ result }) {
         </dl>
       </div>
 
-      <ForecastPanel forecast={forecast} />
+      <ForecastPanel forecast={forecast} sun={sunHeights(flight)} />
 
       {/* SHAP factors */}
       <div className="p-5 sm:p-8 lg:col-span-2">

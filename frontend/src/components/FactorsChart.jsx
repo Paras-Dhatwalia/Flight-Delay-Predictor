@@ -20,8 +20,8 @@ function Factor({ feature, impact, share }) {
       <span className="relative col-span-2 h-3 sm:col-span-1 sm:h-5">
         <span className="absolute inset-y-0 left-1/2 w-px bg-ink/25 sm:-inset-y-1.5" />
         <span
-          className={`absolute top-1/2 h-3 -translate-y-1/2 transition-opacity duration-150 group-hover:opacity-80 ${
-            raises ? 'left-1/2 ml-px rounded-r bg-up' : 'right-1/2 rounded-l bg-down'
+          className={`absolute inset-y-0 my-auto h-3 transition-opacity motion-safe:animate-grow duration-150 group-hover:opacity-80 ${
+            raises ? 'left-1/2 ml-px origin-left rounded-r bg-up' : 'right-1/2 origin-right rounded-l bg-down'
           }`}
           style={{ width: `${share * 50}%` }}
         />

@@ -1,3 +1,5 @@
+import WeatherScene from './WeatherScene'
+
 const percent = (v) => `${Math.round(v)}%`
 
 const ROWS = [
@@ -10,18 +12,23 @@ const ROWS = [
 
 const show = (value, format) => (value == null ? '–' : format(value))
 
-function AirportHeading({ name, weather }) {
+function AirportHeading({ name, weather, id, sunHeight }) {
   return (
-    <th scope="col" className="w-[30%] pb-3 text-left align-bottom font-normal">
-      <span className="block text-[13px] leading-5 text-ink-2">{name}</span>
-      {weather.temp_f != null && (
-        <span className="mt-1 block text-[28px] leading-8">{Math.round(weather.temp_f)}°F</span>
-      )}
+    <th scope="col" className="w-1/2 p-0 font-normal">
+      <span className="relative block h-32 overflow-hidden rounded-xl p-4 text-left text-white [text-shadow:0_1px_6px_rgba(10,18,34,0.55)] sm:h-36">
+        <WeatherScene weather={weather} id={id} sunHeight={sunHeight} />
+        <span className="relative block text-[13px] leading-5">{name}</span>
+        {weather.temp_f != null && (
+          <span className="relative mt-1 block text-[40px] leading-[44px] tracking-[-0.02em]">
+            {Math.round(weather.temp_f)}°F
+          </span>
+        )}
+      </span>
     </th>
   )
 }
 
-export default function ForecastPanel({ forecast }) {
+export default function ForecastPanel({ forecast, sun }) {
   const rows = forecast
     ? ROWS.filter(({ key, onlyAboveZero }) =>
         [forecast.origin[key], forecast.dest[key]].some((v) => (onlyAboveZero ? v > 0 : v != null))
@@ -33,25 +40,31 @@ export default function ForecastPanel({ forecast }) {
       <h3 className="text-base font-bold leading-6">Weather</h3>
       {forecast ? (
         <>
-          <table className="mt-3 w-full text-sm">
-            <thead>
-              <tr>
-                <td />
-                <AirportHeading name="Origin" weather={forecast.origin} />
-                <AirportHeading name="Destination" weather={forecast.dest} />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ key, label, format }) => (
-                <tr key={key} className="border-t border-ink/10">
-                  <th scope="row" className="py-2 pr-3 text-left font-normal leading-5 text-ink-2">{label}</th>
-                  <td className="py-2 tabular-nums leading-5">{show(forecast.origin[key], format)}</td>
-                  <td className="py-2 tabular-nums leading-5">{show(forecast.dest[key], format)}</td>
+          <div className="-mx-2 mt-3 sm:-mx-3">
+            <table className="w-full table-fixed border-separate border-spacing-x-2 border-spacing-y-0 text-sm sm:border-spacing-x-3">
+              <thead>
+                <tr>
+                  <AirportHeading name="Origin" weather={forecast.origin} id="origin" sunHeight={sun.origin} />
+                  <AirportHeading name="Destination" weather={forecast.dest} id="dest" sunHeight={sun.destination} />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-3 text-xs leading-5 text-ink-3">
+              </thead>
+              <tbody>
+                {rows.map(({ key, label, format }) => (
+                  <tr key={key}>
+                    {[forecast.origin[key], forecast.dest[key]].map((value, i) => (
+                      <td key={i} className="border-b border-ink/10 px-1 py-2 leading-5 sm:px-4">
+                        <span className="flex flex-wrap justify-between gap-x-2">
+                          <span className="text-ink-2">{label}</span>
+                          <span className="tabular-nums">{show(value, format)}</span>
+                        </span>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-4 text-xs leading-5 text-ink-3">
             NOAA National Blend of Models, issued {forecast.issued}
           </p>
         </>

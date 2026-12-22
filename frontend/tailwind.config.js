@@ -12,7 +12,7 @@ export default {
         card: token('card'),
         raised: token('raised'),
         ink: { DEFAULT: token('ink'), 2: token('ink-2'), 3: token('ink-3') },
-        band: { DEFAULT: token('band'), land: token('band-land'), ink: token('band-ink'), dot: token('band-dot') },
+        band: { DEFAULT: token('band'), ink: token('band-ink') },
         accent: { DEFAULT: token('accent'), strong: token('accent-strong') },
         up: token('up'),
         down: token('down'),
@@ -25,11 +25,11 @@ export default {
       transitionTimingFunction: { out: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       animation: {
         rise: 'rise 0.4s cubic-bezier(0.22, 1, 0.36, 1)',
-        route: 'route 0.7s cubic-bezier(0.22, 1, 0.36, 1)',
+        grow: 'grow 0.7s cubic-bezier(0.22, 1, 0.36, 1)',
       },
       keyframes: {
         rise: { from: { transform: 'translateY(8px)', opacity: '0' }, to: { transform: 'none', opacity: '1' } },
-        route: { from: { strokeDashoffset: '1' }, to: { strokeDashoffset: '0' } },
+        grow: { from: { transform: 'scaleX(0)' }, to: { transform: 'none' } },
       },
     },
   },

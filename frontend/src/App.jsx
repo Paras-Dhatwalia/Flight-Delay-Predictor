@@ -16,9 +16,9 @@ export default function App() {
   }, [isDark])
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="relative flex min-h-screen flex-col">
       {/* Header */}
-      <header className="bg-band text-band-ink">
+      <header className="absolute inset-x-0 top-0 z-10 text-band-ink">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 pt-4 sm:px-6 sm:pt-6">
           <div className="flex items-center gap-3">
             <PlaneIcon className="h-6 w-6 shrink-0 rotate-45" />
@@ -31,7 +31,7 @@ export default function App() {
           </div>
           <button
             onClick={() => setIsDark(!isDark)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-band-ink/80 transition-colors duration-150 hover:bg-band-land hover:text-band-ink active:bg-band-land/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-band-ink"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-band-ink/80 transition-colors duration-150 hover:bg-band-ink/15 hover:text-band-ink active:bg-band-ink/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-band-ink"
             aria-label="Toggle dark mode"
           >
             {isDark ? <SunIcon /> : <MoonIcon />}

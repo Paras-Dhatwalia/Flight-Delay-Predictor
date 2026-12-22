@@ -1,9 +1,9 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { predictDelay } from '../utils/api'
 import PredictionResult from './PredictionResult'
 import LoadingSkeleton from './LoadingSkeleton'
 import ErrorToast from './ErrorToast'
-import RouteMap from './RouteMap'
+import RouteGlobe from './RouteGlobe'
 import { PlaneIcon } from './Icons'
 
 const INITIAL_FORM = {
@@ -38,9 +38,10 @@ const InputField = ({ label, id, required, size = 'text', className = '', ...pro
 export default function FlightForm() {
   const [formData, setFormData]   = useState(INITIAL_FORM)
   const [result, setResult]       = useState(null)
-  const [resultRoute, setResultRoute] = useState('')
+  const [flight, setFlight]       = useState(null) // what the result on screen was for
   const [loading, setLoading]     = useState(false)
   const [error, setError]         = useState(null)
+  const stageRef = useRef(null)
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -56,7 +57,7 @@ export default function FlightForm() {
     try {
       const data = await predictDelay(formData)
       setResult(data)
-      setResultRoute(routeKey(formData))
+      setFlight(formData)
     } catch (err) {
       const msg =
         err.response?.data?.detail ||
@@ -71,22 +72,29 @@ export default function FlightForm() {
 
   const dismissError = useCallback(() => setError(null), [])
 
-  // Only colour the route while the map still shows the flight that was predicted
-  const mapRisk = result && routeKey(formData) === resultRoute ? result.risk_level : null
+  // Only colour the route while the globe still shows the flight that was predicted
+  const mapRisk = result && routeKey(formData) === routeKey(flight) ? result.risk_level : null
 
   return (
     <div className="flex flex-1 flex-col">
       {error && <ErrorToast message={error} onDismiss={dismissError} />}
 
-      {/* Before a prediction the band fills the screen */}
-      <div className={`bg-band ${loading || result ? '' : 'flex-1'}`}>
-        <div className="mx-auto grid max-w-6xl items-center gap-4 px-4 pb-8 pt-4 sm:px-6 lg:grid-cols-[minmax(0,33rem)_minmax(0,1fr)] lg:gap-10 lg:pb-12 lg:pt-8">
-          <div className="mx-auto w-full max-w-md lg:order-last lg:max-w-none">
-            <RouteMap origin={formData.origin} destination={formData.destination} riskLevel={mapRisk} />
-          </div>
+      {/* Before a prediction the night sky fills the screen */}
+      <div className={`relative bg-band ${loading || result ? '' : 'flex-1'}`}>
+        <RouteGlobe
+          stageRef={stageRef}
+          origin={formData.origin}
+          destination={formData.destination}
+          departure={formData.scheduled_departure}
+          riskLevel={mapRisk}
+          loading={loading}
+        />
+        <div className="relative mx-auto grid max-w-6xl gap-4 px-4 pb-8 pt-20 sm:px-6 lg:grid-cols-[minmax(0,33rem)_minmax(0,1fr)] lg:gap-10 lg:pb-28 lg:pt-28">
+          {/* The globe centres the route on this empty area */}
+          <div ref={stageRef} className="h-56 sm:h-72 lg:order-last lg:h-[26rem]" />
 
           {/* Form card */}
-          <div className="rounded-2xl bg-card p-5 sm:p-6">
+          <div className="self-start rounded-2xl bg-card p-5 sm:p-6">
             <h2 className="mb-4 text-base font-bold leading-6">Flight Details</h2>
             <form onSubmit={handleSubmit} noValidate>
               <div className="mb-6 grid grid-cols-2 items-end gap-4 sm:grid-cols-6">
@@ -173,9 +181,9 @@ export default function FlightForm() {
       </div>
 
       {/* Results */}
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+      <div className="relative mx-auto w-full max-w-6xl px-4 sm:px-6 lg:-mt-20">
         {loading && <LoadingSkeleton />}
-        {!loading && result && <PredictionResult result={result} />}
+        {!loading && result && <PredictionResult result={result} flight={flight} />}
       </div>
     </div>
   )
