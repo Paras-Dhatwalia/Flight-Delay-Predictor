@@ -1,9 +1,51 @@
+@import '@fontsource/b612/latin-400.css';
+@import '@fontsource/b612/latin-700.css';
+@import '@fontsource/b612-mono/latin-400.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  :root {
+    color-scheme: light;
+    --page: 245 247 250;
+    --card: 255 255 255;
+    --raised: 236 239 244;
+    --ink: 17 24 39;
+    --ink-2: 75 85 101;
+    --ink-3: 92 101 119;
+    --band: 16 32 58;
+    --band-land: 27 48 82;
+    --band-ink: 238 242 249;
+    --band-dot: 128 158 201;
+    --accent: 37 99 235;
+    --accent-strong: 29 78 216;
+    --up: 220 38 38;
+    --down: 37 99 235;
+    --risk-low: 22 163 74;
+    --risk-medium: 217 119 6;
+    --risk-high: 220 38 38;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --page: 11 13 20;
+    --card: 17 22 31;
+    --raised: 30 37 50;
+    --ink: 238 240 245;
+    --ink-2: 171 178 193;
+    --ink-3: 143 151 169;
+    --band: 14 24 42;
+    --band-land: 24 39 65;
+    --up: 240 113 107;
+    --down: 91 147 245;
+    --risk-low: 76 195 138;
+    --risk-medium: 240 180 41;
+    --risk-high: 240 113 107;
+  }
+
   body {
-    @apply bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-200;
+    @apply bg-page font-sans text-ink antialiased;
   }
 }

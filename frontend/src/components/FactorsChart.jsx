@@ -1,90 +1,75 @@
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, ResponsiveContainer,
-} from 'recharts'
-
 import { FEATURE_LABELS } from '../utils/featureLabels'
 
 const cleanFeatureName = (name) => FEATURE_LABELS[name] || name.replace(/_/g, ' ')
 
 // impact is a change in delay probability: 0.03 = +3 percentage points
-const points = (v, digits = 1) => `${(v * 100).toFixed(digits)} pts`
+const points = (v, digits = 1) =>
+  `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(digits)} pts`
 
-const CustomTooltip = ({ active, payload }) => {
-  if (!active || !payload?.length) return null
-  const { feature, impact } = payload[0].payload
+function Factor({ feature, impact, share }) {
+  const raises = impact >= 0
   return (
-    <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 shadow-lg text-sm">
-      <p className="font-medium text-gray-900 dark:text-white">{cleanFeatureName(feature)}</p>
-      <p style={{ color: impact >= 0 ? '#ef4444' : '#3b82f6' }}>
-        Impact: {impact >= 0 ? '+' : ''}{points(impact, 2)}
-      </p>
-    </div>
+    <li
+      tabIndex={0}
+      className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-lg py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:grid-cols-[13rem_minmax(0,1fr)_5.5rem] sm:py-1.5"
+    >
+      <span className="text-sm leading-5">{cleanFeatureName(feature)}</span>
+      <span className="text-right tabular-nums text-sm leading-5 sm:order-last">{points(impact)}</span>
+
+      {/* Bars start at the centre line: right adds risk, left takes it off */}
+      <span className="relative col-span-2 h-3 sm:col-span-1 sm:h-5">
+        <span className="absolute inset-y-0 left-1/2 w-px bg-ink/25 sm:-inset-y-1.5" />
+        <span
+          className={`absolute top-1/2 h-3 -translate-y-1/2 transition-opacity duration-150 group-hover:opacity-80 ${
+            raises ? 'left-1/2 ml-px rounded-r bg-up' : 'right-1/2 rounded-l bg-down'
+          }`}
+          style={{ width: `${share * 50}%` }}
+        />
+      </span>
+
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute bottom-full left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-3 py-2 text-xs leading-4 text-card opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+      >
+        {cleanFeatureName(feature)}
+        <span className="block tabular-nums">Impact: {points(impact, 2)}</span>
+      </span>
+    </li>
   )
 }
+
+const LegendItem = ({ color, children }) => (
+  <span className="flex items-center gap-2">
+    <span className={`h-3 w-3 rounded-sm ${color}`} />
+    {children}
+  </span>
+)
 
 export default function FactorsChart({ factors }) {
   if (!factors || factors.length === 0) {
     return (
-      <p className="text-sm text-gray-400 dark:text-gray-500 text-center py-4">
+      <p className="py-4 text-center text-sm text-ink-2">
         No SHAP factors available.
       </p>
     )
   }
 
-  const data = factors.map((f) => ({ ...f, absImpact: Math.abs(f.impact) }))
+  const largest = Math.max(...factors.map((f) => Math.abs(f.impact))) || 1
 
   return (
     <div>
-      <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 uppercase tracking-wide">
-        Key Factors
-      </h3>
-      <p className="text-xs text-gray-400 dark:text-gray-500 -mt-2 mb-3">
+      <h3 className="text-base font-bold leading-6">Key Factors</h3>
+      <p className="mt-1 text-[13px] leading-5 text-ink-2">
         Percentage points added to or taken off the average delay chance
       </p>
-      <ResponsiveContainer width="100%" height={Math.max(160, factors.length * 36)}>
-        <BarChart
-          data={data}
-          layout="vertical"
-          margin={{ top: 0, right: 60, left: 8, bottom: 0 }}
-        >
-          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e5e7eb" />
-          <XAxis
-            type="number"
-            tickFormatter={(v) => points(v)}
-            tick={{ fontSize: 11, fill: '#9ca3af' }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <YAxis
-            type="category"
-            dataKey="feature"
-            tickFormatter={cleanFeatureName}
-            width={150}
-            tick={{ fontSize: 12, fill: '#6b7280' }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <Tooltip content={<CustomTooltip />} />
-          <Bar dataKey="absImpact" radius={[0, 4, 4, 0]} label={{ position: 'right', formatter: (v) => points(v), fill: '#9ca3af', fontSize: 11 }}>
-            {data.map((entry, i) => (
-              <Cell
-                key={i}
-                fill={entry.impact >= 0 ? '#ef4444' : '#3b82f6'}
-                fillOpacity={0.85}
-              />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-      <div className="flex gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
-        <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm inline-block" style={{ background: '#ef4444' }} />
-          Increases delay risk
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm inline-block" style={{ background: '#3b82f6' }} />
-          Decreases delay risk
-        </span>
+      <ul className="mt-4">
+        {factors.map((f) => (
+          <Factor key={f.feature} {...f} share={Math.abs(f.impact) / largest} />
+        ))}
+      </ul>
+      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs leading-4 text-ink-2">
+        <LegendItem color="bg-up">Increases delay risk</LegendItem>
+        <LegendItem color="bg-down">Decreases delay risk</LegendItem>
       </div>
     </div>
   )

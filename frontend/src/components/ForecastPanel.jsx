@@ -1,29 +1,62 @@
-const describe = (w) =>
-  [
-    w.temp_f != null && `${Math.round(w.temp_f)}°F`,
-    w.gust_kt != null && `gusts ${Math.round(w.gust_kt)} kt`,
-    w.precip_pct != null && `rain or snow ${Math.round(w.precip_pct)}%`,
-    w.thunder_pct != null && `thunderstorms ${Math.round(w.thunder_pct)}%`,
-    w.low_ceiling_pct != null && `low cloud ${Math.round(w.low_ceiling_pct)}%`,
-    w.snow_in > 0 && `snow ${w.snow_in} in`,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+const percent = (v) => `${Math.round(v)}%`
+
+const ROWS = [
+  { key: 'gust_kt',         label: 'Gusts',         format: (v) => `${Math.round(v)} kt` },
+  { key: 'precip_pct',      label: 'Rain or snow',  format: percent },
+  { key: 'thunder_pct',     label: 'Thunderstorms', format: percent },
+  { key: 'low_ceiling_pct', label: 'Low cloud',     format: percent },
+  { key: 'snow_in',         label: 'Snow',          format: (v) => `${v} in`, onlyAboveZero: true },
+]
+
+const show = (value, format) => (value == null ? '–' : format(value))
+
+function AirportHeading({ name, weather }) {
+  return (
+    <th scope="col" className="w-[30%] pb-3 text-left align-bottom font-normal">
+      <span className="block text-[13px] leading-5 text-ink-2">{name}</span>
+      {weather.temp_f != null && (
+        <span className="mt-1 block text-[28px] leading-8">{Math.round(weather.temp_f)}°F</span>
+      )}
+    </th>
+  )
+}
 
 export default function ForecastPanel({ forecast }) {
+  const rows = forecast
+    ? ROWS.filter(({ key, onlyAboveZero }) =>
+        [forecast.origin[key], forecast.dest[key]].some((v) => (onlyAboveZero ? v > 0 : v != null))
+      )
+    : []
+
   return (
-    <div className="p-6 border-b border-gray-100 dark:border-gray-700 text-sm text-gray-700 dark:text-gray-300">
-      <h3 className="font-semibold mb-2 uppercase tracking-wide">Weather</h3>
+    <div className="border-b border-ink/10 p-5 sm:p-8">
+      <h3 className="text-base font-bold leading-6">Weather</h3>
       {forecast ? (
         <>
-          <p><span className="font-medium">Origin:</span> {describe(forecast.origin)}</p>
-          <p className="mt-1"><span className="font-medium">Destination:</span> {describe(forecast.dest)}</p>
-          <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">
+          <table className="mt-3 w-full text-sm">
+            <thead>
+              <tr>
+                <td />
+                <AirportHeading name="Origin" weather={forecast.origin} />
+                <AirportHeading name="Destination" weather={forecast.dest} />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ key, label, format }) => (
+                <tr key={key} className="border-t border-ink/10">
+                  <th scope="row" className="py-2 pr-3 text-left font-normal leading-5 text-ink-2">{label}</th>
+                  <td className="py-2 tabular-nums leading-5">{show(forecast.origin[key], format)}</td>
+                  <td className="py-2 tabular-nums leading-5">{show(forecast.dest[key], format)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-3 text-xs leading-5 text-ink-3">
             NOAA National Blend of Models, issued {forecast.issued}
           </p>
         </>
       ) : (
-        <p className="text-gray-500 dark:text-gray-400">
+        <p className="mt-2 max-w-prose text-sm leading-6 text-ink-2">
           Not included: either the flight is outside the 3 days NOAA&apos;s forecasts cover, or NOAA can&apos;t be reached. This estimate uses flight history only.
         </p>
       )}

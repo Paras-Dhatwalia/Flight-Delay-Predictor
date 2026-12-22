@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import FlightForm from './components/FlightForm'
+import { MoonIcon, PlaneIcon, SunIcon } from './components/Icons'
 
 export default function App() {
   const [isDark, setIsDark] = useState(
@@ -15,38 +16,36 @@ export default function App() {
   }, [isDark])
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-200">
+    <div className="flex min-h-screen flex-col">
       {/* Header */}
-      <header className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
-        <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+      <header className="bg-band text-band-ink">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 pt-4 sm:px-6 sm:pt-6">
           <div className="flex items-center gap-3">
-            <span className="text-2xl">✈</span>
+            <PlaneIcon className="h-6 w-6 shrink-0 rotate-45" />
             <div>
-              <h1 className="text-xl font-bold text-gray-900 dark:text-white">
-                Flight Delay Predictor
-              </h1>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
+              <h1 className="text-lg font-bold leading-6">Flight Delay Predictor</h1>
+              <p className="text-xs leading-4 text-band-ink/70">
                 LightGBM · SHAP Explanations · T-24h Rule
               </p>
             </div>
           </div>
           <button
             onClick={() => setIsDark(!isDark)}
-            className="p-2 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-band-ink/80 transition-colors duration-150 hover:bg-band-land hover:text-band-ink active:bg-band-land/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-band-ink"
             aria-label="Toggle dark mode"
           >
-            {isDark ? '☀️' : '🌙'}
+            {isDark ? <SunIcon /> : <MoonIcon />}
           </button>
         </div>
       </header>
 
       {/* Main */}
-      <main className="max-w-4xl mx-auto px-4 py-8">
+      <main className="flex flex-1 flex-col">
         <FlightForm />
       </main>
 
       {/* Footer */}
-      <footer className="text-center py-6 text-xs text-gray-400 dark:text-gray-600">
+      <footer className="px-4 pb-8 pt-4 text-center text-xs leading-5 text-ink-3">
         Binary classification · ≥15 min arrival delay · No post-departure data used
       </footer>
     </div>

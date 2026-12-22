@@ -1,45 +1,55 @@
-import { RadialBarChart, RadialBar, PolarAngleAxis } from 'recharts'
+import { riskStyle } from '../utils/risk'
 
-// Colour follows the API's risk level so the gauge and badge always agree
-const COLORS = { Low: '#22c55e', Medium: '#eab308', High: '#ef4444' }
+const CENTER = 160
+const RADIUS = 124
+const TICKS = Array.from({ length: 21 }, (_, i) => i / 20)
 
-export default function GaugeMeter({ probability, riskLevel, size = 200 }) {
+// 0 sits on the left of the dial, 1 on the right
+const pointAt = (value, radius) => {
+  const angle = Math.PI * (1 - value)
+  return [CENTER + radius * Math.cos(angle), CENTER - radius * Math.sin(angle)]
+}
+
+const arc = (value) =>
+  `M${pointAt(0, RADIUS)} A${RADIUS},${RADIUS} 0 0 1 ${pointAt(value, RADIUS)}`
+
+function Tick({ at, from, to, className, width }) {
+  const [x1, y1] = pointAt(at, from)
+  const [x2, y2] = pointAt(at, to)
+  return <line x1={x1} y1={y1} x2={x2} y2={y2} className={className} strokeWidth={width} strokeLinecap="round" />
+}
+
+export default function GaugeMeter({ probability, riskLevel, threshold }) {
   const pct = Math.round(probability * 100)
-  const color = COLORS[riskLevel] || COLORS.Medium
-  const data = [{ value: pct, fill: color }]
 
   return (
-    <div className="relative flex items-center justify-center">
-      <RadialBarChart
-        width={size}
-        height={size}
-        cx={size / 2}
-        cy={size / 2}
-        innerRadius={size * 0.35}
-        outerRadius={size * 0.48}
-        barSize={size * 0.08}
-        data={data}
-        startAngle={90}
-        endAngle={-270}
-      >
-        <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-        <RadialBar
-          dataKey="value"
-          cornerRadius={size * 0.04}
-          background={{ fill: '#e5e7eb' }}
+    <div className="relative mx-auto w-full max-w-[20rem]">
+      <svg viewBox="0 0 320 176" className="block w-full" aria-hidden="true">
+        {TICKS.map((value, i) => (
+          <Tick
+            key={value}
+            at={value}
+            from={RADIUS + 16}
+            to={RADIUS + (i % 2 ? 20 : 26)}
+            className={i % 2 ? 'stroke-ink/20' : 'stroke-ink/40'}
+            width="1.5"
+          />
+        ))}
+        <path d={arc(1)} fill="none" className="stroke-raised" strokeWidth="16" />
+        <path
+          d={arc(Math.max(probability, 0.001))}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="16"
+          className={riskStyle(riskLevel).text}
         />
-      </RadialBarChart>
-      {/* Center label */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span
-          className="text-3xl font-bold"
-          style={{ color }}
-        >
-          {pct}%
-        </span>
-        <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-          Delay Prob.
-        </span>
+        {/* Decision threshold */}
+        <Tick at={threshold} from={RADIUS - 14} to={RADIUS + 14} className="stroke-card" width="7" />
+        <Tick at={threshold} from={RADIUS - 14} to={RADIUS + 14} className="stroke-ink" width="3" />
+      </svg>
+      <div className="absolute inset-x-0 bottom-0 text-center">
+        <span className="block text-[56px] leading-none tracking-[-0.02em]">{pct}%</span>
+        <span className="mt-2 block text-[13px] leading-5 text-ink-2">Delay Prob.</span>
       </div>
     </div>
   )

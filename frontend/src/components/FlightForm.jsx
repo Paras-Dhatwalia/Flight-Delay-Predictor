@@ -3,6 +3,8 @@ import { predictDelay } from '../utils/api'
 import PredictionResult from './PredictionResult'
 import LoadingSkeleton from './LoadingSkeleton'
 import ErrorToast from './ErrorToast'
+import RouteMap from './RouteMap'
+import { PlaneIcon } from './Icons'
 
 const INITIAL_FORM = {
   airline:             '',
@@ -12,22 +14,31 @@ const INITIAL_FORM = {
   tail_number:         '',
 }
 
-const InputField = ({ label, id, required, ...props }) => (
-  <div>
-    <label htmlFor={id} className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-      {label}{required && <span className="text-red-500 ml-1">*</span>}
+const routeKey = ({ origin, destination }) =>
+  `${origin}-${destination}`.toUpperCase().replace(/\s/g, '')
+
+const INPUT_BASE =
+  'block w-full rounded-lg border border-ink/15 bg-page px-3 text-ink placeholder:text-ink-3/70 transition-colors duration-150 hover:border-ink/30 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 dark:bg-raised'
+
+const INPUT_SIZE = {
+  // Short codes are set large, like on a boarding pass
+  code: 'h-14 font-mono text-2xl uppercase',
+  text: 'h-12 text-base sm:text-sm',
+}
+
+const InputField = ({ label, id, required, size = 'text', className = '', ...props }) => (
+  <div className={className}>
+    <label htmlFor={id} className="mb-2 block text-[13px] leading-5 text-ink-2">
+      {label}{required && <span className="ml-1 text-up">*</span>}
     </label>
-    <input
-      id={id}
-      {...props}
-      className="w-full px-3 py-2.5 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors text-sm"
-    />
+    <input id={id} {...props} className={`${INPUT_BASE} ${INPUT_SIZE[size]}`} />
   </div>
 )
 
 export default function FlightForm() {
   const [formData, setFormData]   = useState(INITIAL_FORM)
   const [result, setResult]       = useState(null)
+  const [resultRoute, setResultRoute] = useState('')
   const [loading, setLoading]     = useState(false)
   const [error, setError]         = useState(null)
 
@@ -45,6 +56,7 @@ export default function FlightForm() {
     try {
       const data = await predictDelay(formData)
       setResult(data)
+      setResultRoute(routeKey(formData))
     } catch (err) {
       const msg =
         err.response?.data?.detail ||
@@ -59,94 +71,112 @@ export default function FlightForm() {
 
   const dismissError = useCallback(() => setError(null), [])
 
+  // Only colour the route while the map still shows the flight that was predicted
+  const mapRisk = result && routeKey(formData) === resultRoute ? result.risk_level : null
+
   return (
-    <div>
+    <div className="flex flex-1 flex-col">
       {error && <ErrorToast message={error} onDismiss={dismissError} />}
 
-      {/* Form card */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-6">
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-5">
-          Flight Details
-        </h2>
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-            <InputField
-              label="Airline Code"
-              id="airline"
-              name="airline"
-              value={formData.airline}
-              onChange={handleChange}
-              placeholder="AA"
-              maxLength={3}
-              required
-            />
-            <InputField
-              label="Origin Airport"
-              id="origin"
-              name="origin"
-              value={formData.origin}
-              onChange={handleChange}
-              placeholder="JFK"
-              maxLength={4}
-              required
-            />
-            <InputField
-              label="Destination Airport"
-              id="destination"
-              name="destination"
-              value={formData.destination}
-              onChange={handleChange}
-              placeholder="LAX"
-              maxLength={4}
-              required
-            />
-            <div>
-              <label htmlFor="scheduled_departure" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Scheduled Departure <span className="text-red-500 ml-1">*</span>
-              </label>
-              <input
-                type="datetime-local"
-                id="scheduled_departure"
-                name="scheduled_departure"
-                value={formData.scheduled_departure}
-                onChange={handleChange}
-                required
-                className="w-full px-3 py-2.5 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors text-sm"
-              />
-            </div>
-            <InputField
-              label="Tail Number (optional)"
-              id="tail_number"
-              name="tail_number"
-              value={formData.tail_number}
-              onChange={handleChange}
-              placeholder="N123AA"
-            />
+      {/* Before a prediction the band fills the screen */}
+      <div className={`bg-band ${loading || result ? '' : 'flex-1'}`}>
+        <div className="mx-auto grid max-w-6xl items-center gap-4 px-4 pb-8 pt-4 sm:px-6 lg:grid-cols-[minmax(0,33rem)_minmax(0,1fr)] lg:gap-10 lg:pb-12 lg:pt-8">
+          <div className="mx-auto w-full max-w-md lg:order-last lg:max-w-none">
+            <RouteMap origin={formData.origin} destination={formData.destination} riskLevel={mapRisk} />
           </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 px-6 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold rounded-xl transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800"
-          >
-            {loading ? (
-              <span className="flex items-center justify-center gap-2">
-                <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                </svg>
-                Predicting…
-              </span>
-            ) : (
-              'Predict Delay ✈'
-            )}
-          </button>
-        </form>
+          {/* Form card */}
+          <div className="rounded-2xl bg-card p-5 sm:p-6">
+            <h2 className="mb-4 text-base font-bold leading-6">Flight Details</h2>
+            <form onSubmit={handleSubmit} noValidate>
+              <div className="mb-6 grid grid-cols-2 items-end gap-4 sm:grid-cols-6">
+                <InputField
+                  label="Airline Code"
+                  id="airline"
+                  name="airline"
+                  value={formData.airline}
+                  onChange={handleChange}
+                  placeholder="AA"
+                  maxLength={3}
+                  required
+                  size="code"
+                  className="col-span-2"
+                />
+                <InputField
+                  label="Origin Airport"
+                  id="origin"
+                  name="origin"
+                  value={formData.origin}
+                  onChange={handleChange}
+                  placeholder="JFK"
+                  maxLength={4}
+                  required
+                  size="code"
+                  className="sm:col-span-2"
+                />
+                <InputField
+                  label="Destination Airport"
+                  id="destination"
+                  name="destination"
+                  value={formData.destination}
+                  onChange={handleChange}
+                  placeholder="LAX"
+                  maxLength={4}
+                  required
+                  size="code"
+                  className="sm:col-span-2"
+                />
+                <InputField
+                  label="Scheduled Departure"
+                  type="datetime-local"
+                  id="scheduled_departure"
+                  name="scheduled_departure"
+                  value={formData.scheduled_departure}
+                  onChange={handleChange}
+                  required
+                  className="col-span-2 sm:col-span-3"
+                />
+                <InputField
+                  label="Tail Number (optional)"
+                  id="tail_number"
+                  name="tail_number"
+                  value={formData.tail_number}
+                  onChange={handleChange}
+                  placeholder="N123AA"
+                  className="col-span-2 sm:col-span-3"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-accent px-6 text-[15px] font-bold text-white transition-[background-color,transform] duration-150 ease-out hover:bg-accent-strong active:scale-[0.98] disabled:active:scale-100 disabled:opacity-70 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+              >
+                {loading ? (
+                  <>
+                    <svg className="h-4 w-4 animate-spin motion-reduce:animate-none" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    Predicting…
+                  </>
+                ) : (
+                  <>
+                    Predict Delay
+                    <PlaneIcon className="h-4 w-4 rotate-45" />
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
 
       {/* Results */}
-      {loading && <LoadingSkeleton />}
-      {!loading && result && <PredictionResult result={result} />}
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+        {loading && <LoadingSkeleton />}
+        {!loading && result && <PredictionResult result={result} />}
+      </div>
     </div>
   )
 }
