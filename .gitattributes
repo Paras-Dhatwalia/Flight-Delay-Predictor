@@ -1,0 +1,3 @@
+# LightGBM can't read its model files with Windows line endings
+backend/artifacts/*.txt -text
+backend/artifacts/*.json -text

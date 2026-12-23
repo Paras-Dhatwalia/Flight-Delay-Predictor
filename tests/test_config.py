@@ -23,7 +23,7 @@ def test_brands_only_for_listed_airlines():
 
 def test_every_feature_has_the_same_label_in_both_apps():
     assert set(FEATURE_DISPLAY) == set(FeaturePipeline.FEATURE_COLS) | set(WEATHER_COLS)
-    js = (ROOT / "frontend/src/utils/featureLabels.js").read_text()
+    js = (ROOT / "frontend/src/utils/featureLabels.js").read_text(encoding="utf-8")
     for name, label in FEATURE_DISPLAY.items():
         assert f"  {name}: '{label}'," in js
 
@@ -35,7 +35,7 @@ def test_the_page_offers_exactly_the_flights_the_api_accepts():
     pipeline = joblib.load(path)
 
     def codes(file, name):
-        js = (ROOT / "frontend/src/utils" / file).read_text()
+        js = (ROOT / "frontend/src/utils" / file).read_text(encoding="utf-8")
         return set(json.loads(re.search(rf"{name} = (\{{.*?\}})(?=\n|$)", js, re.S).group(1)))
 
     airports = pipeline.known("origin_delay_rate") | pipeline.known("dest_delay_rate")
