@@ -138,7 +138,10 @@ export default function GaugeMeter({ result, flight, onCompare }) {
             {!result.route_seen && '. This route had no flights in the 2024 data'}
           </Fact>
         )}
-        <Fact figure={percent(threshold)} mark>Threshold: Medium starts here</Fact>
+        <Fact figure={percent(threshold)} mark>
+          Threshold: Medium starts here
+          {riskLevel === 'Low' && percent(probability) === percent(threshold) && '. This flight is just under it'}
+        </Fact>
       </ul>
 
       <button
