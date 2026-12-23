@@ -29,6 +29,7 @@ export default {
       fontFamily: {
         sans: ['"Host Grotesk"', 'system-ui', 'sans-serif'],
       },
+      screens: { roomy: '1400px', short: { raw: '(max-height: 859px)' } },
       transitionTimingFunction: { out: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       animation: {
         rise: 'rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards',

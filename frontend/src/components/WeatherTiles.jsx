@@ -1,6 +1,13 @@
 import { clamp } from '../utils/sphere'
 import { Shape } from './Pattern'
 
+const STREAKS = [
+  'M2 .5H2.72A.14 .14 0 1 0 2.58 .36',
+  'M2 .66H2.56A.12 .12 0 1 1 2.44 .78',
+  'M2 .34H2.3A.11 .11 0 1 0 2.19 .23',
+  'M2 .82H2.24',
+]
+
 // The forecast as four tiles: sun or moon behind cloud, rain or snow, wind, and storms.
 // More of a shape means more of that weather. Without a forecast, only the outlines of the idea.
 export default function WeatherTiles({ weather, sunHeight = 1, className = '' }) {
@@ -38,33 +45,25 @@ export default function WeatherTiles({ weather, sunHeight = 1, className = '' })
       {cloud >= 0.3 && <Shape name="half" x={0} y={0.5 - cloud * 0.36} size={0.5} className={night ? 'fill-white' : 'fill-night'} />}
       {cloud >= 0.3 && <Shape name="half" x={0.5} y={0.5 - cloud * 0.36} size={0.5} className={night ? 'fill-white' : 'fill-night'} />}
 
-      {/* Rain as leaves, snow as diamonds */}
-      <Shape name="square" x={1} className={drops ? 'fill-sky' : 'fill-white/40'} />
-      {[[0, 0], [1, 1], [1, 0], [0, 1]].map(([x, y], i) => (
-        <Shape
-          key={i}
-          name={i < drops ? (snow ? 'diamond' : 'leaf') : 'dot'}
-          x={1.06 + x * 0.47}
-          y={0.06 + y * 0.47}
-          size={0.41}
-          className={i < drops ? 'fill-night' : 'fill-night/15'}
-        />
+      {/* Rain as leaves, snow as diamonds. A quiet tile stays empty. */}
+      {drops > 0 && <Shape name="square" x={1} className="fill-white/45" />}
+      {[[0, 0], [1, 1], [1, 0], [0, 1]].slice(0, drops).map(([x, y], i) => (
+        <Shape key={i} name={snow ? 'diamond' : 'leaf'} x={1.06 + x * 0.47} y={0.06 + y * 0.47} size={0.41} className="fill-night" />
       ))}
 
-      {/* Gusts: one band for every 12 knots or so */}
-      <g transform="translate(2 -1)">
-      <Shape name="square" y={1} className="fill-orange" />
-      {[4, 3, 2, 1].filter((n) => n <= bands).map((n) => (
-        <path key={n} d={`M${n * 0.25 - 0.07} 2A${n * 0.25 - 0.07} ${n * 0.25 - 0.07} 0 0 0 0 ${2 - n * 0.25 + 0.07}`} fill="none" strokeWidth="0.12" className="stroke-night" />
+      {/* Gusts: one streak for every 12 knots or so, the lower ones curling over */}
+      <Shape name="square" x={2} className="fill-orange" />
+      {STREAKS.slice(0, bands).map((d) => (
+        <path key={d} d={d} fill="none" strokeWidth="0.085" className="stroke-night" />
       ))}
-
-      </g>
 
       {/* Thunder */}
-      <g transform="translate(2 -1)">
-      <Shape name="square" x={1} y={1} className={storm ? 'fill-lime' : 'fill-white/40'} />
-      <path d="M1.62 1.1L1.2 1.58H1.48L1.38 1.9L1.8 1.42H1.52z" className={storm ? 'fill-night' : 'fill-night/15'} />
-      </g>
+      {storm && (
+        <>
+          <Shape name="square" x={3} className="fill-lime" />
+          <path d="M3.62 .1L3.2 .58H3.48L3.38 .9L3.8 .42H3.52z" className="fill-night" />
+        </>
+      )}
     </svg>
   )
 }

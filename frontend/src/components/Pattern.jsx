@@ -10,6 +10,8 @@ const SHAPES = {
   peak: <path d="M.5 .04L1 .96H0z" />,
   diamond: <path d="M.5 0L1 .5L.5 1L0 .5z" />,
   leaf: <path d="M0 1A1 1 0 0 1 1 0A1 1 0 0 1 0 1z" />,
+  moon: <path d="M.55 .06A.45 .45 0 1 0 .95 .56A.4 .4 0 0 1 .55 .06z" />,
+  petals: <path d="M0 0H.5A.5.5 0 0 1 0 .5zM1 1H.5A.5.5 0 0 1 1 .5zM.5 .5H1A.5.5 0 0 0 .5 0zM.5 .5H0A.5.5 0 0 0 .5 1z" />,
   ring: <path fillRule="evenodd" d="M.5 0a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1zM.5 .26a.24.24 0 1 1 0 .48a.24.24 0 1 1 0-.48z" />,
 }
 
@@ -49,8 +51,7 @@ export function PlaneMosaic({ night = false, className = '' }) {
       <Shape name="square" x={4} className="fill-orange" />
       <Shape name="triangle" x={4} turn={1} className="fill-coral" />
       <Shape name="square" x={6} className={night ? HULL : 'fill-sky'} />
-      <Shape name="circle" x={6} className={night ? BODY : 'fill-lime'} />
-      {night && <Shape name="circle" x={6.24} y={-0.08} size={0.84} className={HULL} />}
+      <Shape name={night ? 'moon' : 'circle'} x={6} className={night ? BODY : 'fill-lime'} />
       <Shape name="half" x={7} className="fill-sage" />
       <Shape name="square" x={8} className="fill-sky" />
       <Shape name="leaf" x={8} className="fill-lime" />
@@ -80,3 +81,39 @@ export function PlaneMosaic({ night = false, className = '' }) {
     </svg>
   )
 }
+
+const FILL = {
+  sky: 'fill-sky', sage: 'fill-sage', lime: 'fill-lime', coral: 'fill-coral', orange: 'fill-orange',
+  night: 'fill-night', white: 'fill-white', plain: 'fill-raised',
+}
+
+// One fixed tile per letter, like signal flags: ground, shape, its colour, quarter turns
+const LETTERS = {
+  A: ['plain', 'triangle', 'coral', 3],  B: ['sage', 'half', 'white'],        C: ['plain', 'circle', 'lime'],
+  D: ['sky', 'quarter', 'night', 1],     E: ['lime'],                         F: ['plain', 'leaf', 'coral'],
+  G: ['orange'],                         H: ['sage', 'diamond', 'lime'],      I: ['sky'],
+  J: ['plain', 'quarter', 'sage', 3],    K: ['coral', 'triangle', 'orange', 2], L: ['sage'],
+  M: ['sky', 'half', 'white'],           N: ['lime', 'leaf', 'night', 1],     O: ['coral', 'circle', 'night'],
+  P: ['orange', 'half', 'coral', 1],     Q: ['plain', 'diamond', 'orange'],   R: ['plain', 'quarter', 'sky'],
+  S: ['coral'],                          T: ['sky', 'half', 'white', 2],      U: ['plain', 'half', 'sage'],
+  V: ['lime', 'triangle', 'sage'],       W: ['sky', 'petals', 'lime'],        X: ['plain', 'diamond', 'coral'],
+  Y: ['orange', 'quarter', 'lime', 2],   Z: ['sage', 'leaf', 'sky'],
+}
+
+// Rows of letters set in tiles
+export const TileText = ({ rows, className = '' }) => (
+  <svg viewBox={`0 0 ${rows[0].length} ${rows.length}`} preserveAspectRatio="xMidYMin slice" className={`block ${className}`} aria-hidden="true">
+    {rows.map((row, y) =>
+      [...row].map((letter, x) => {
+        const [ground, shape, color, turn] = LETTERS[letter]
+        return (
+          <g key={`${x}-${y}`}>
+            {/* A hair wider than the cell, so no seams show between tiles */}
+            <rect x={x} y={y} width="1.02" height="1.02" className={FILL[ground]} />
+            {shape && <Shape name={shape} x={x} y={y} turn={turn} className={FILL[color]} />}
+          </g>
+        )
+      })
+    )}
+  </svg>
+)

@@ -1,7 +1,6 @@
 @import '@fontsource/host-grotesk/latin-400.css';
 @import '@fontsource/host-grotesk/latin-500.css';
 @import '@fontsource/host-grotesk/latin-600.css';
-@import '@fontsource/host-grotesk/latin-700.css';
 
 @tailwind base;
 @tailwind components;

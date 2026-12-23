@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import mapUrl from '../assets/north-america.json?url'
 import { AIRPORTS } from '../utils/airports'
-import { airport, code, distanceMiles, shortCity } from '../utils/flightInfo'
+import { airport, code, distanceMiles, shortCity, zoneLabel } from '../utils/flightInfo'
 import { at, decode, drawMap, routePoints, stateAt, view } from '../utils/mapRenderer'
 import { riskStyle } from '../utils/risk'
 import { along, angleBetween, clamp, easeOut, mix, sunPosition, toLatLon, toVector, zonedTime } from '../utils/sphere'
@@ -76,6 +76,14 @@ function colorZones(map) {
     Object.entries(counts).map(([state, votes]) => [state, Object.entries(votes).sort((a, b) => b[1] - a[1])[0][0]])
   )
 }
+
+// The label that explains each of those colours: a place in open country, and an airport for its clock
+const ZONE_LABELS = [
+  { v: toVector([40.6, -119.2]), zone: 'America/Los_Angeles' },
+  { v: toVector([42.9, -108.4]), zone: 'America/Denver' },
+  { v: toVector([41.6, -96.2]), zone: 'America/Chicago' },
+  { v: toVector([37.4, -81.2]), zone: 'America/New_York' },
+]
 
 const nearestTurn = (from, to) => from + ((((to - from) % 360) + 540) % 360) - 180
 
@@ -189,7 +197,7 @@ export default function RouteMap({ origin, destination, departure, riskLevel, lo
 
     const drawTag = (end, point, side) => {
       const { colors } = scene
-      top.font = '700 15px "Host Grotesk", system-ui, sans-serif'
+      top.font = '600 15px "Host Grotesk", system-ui, sans-serif'
       const wide = top.measureText(end.name).width
       const city = shortCity(end.city) ?? ''
       top.font = '500 13px "Host Grotesk", system-ui, sans-serif'
@@ -205,10 +213,26 @@ export default function RouteMap({ origin, destination, departure, riskLevel, lo
       top.fill()
       top.fillStyle = colors.night()
       top.textBaseline = 'middle'
-      top.font = '700 15px "Host Grotesk", system-ui, sans-serif'
+      top.font = '600 15px "Host Grotesk", system-ui, sans-serif'
       top.fillText(end.name, x + 10, y + 15)
       top.font = '500 13px "Host Grotesk", system-ui, sans-serif'
       if (city) top.fillText(city, x + 17 + wide, y + 15)
+    }
+
+    const drawZone = ({ v, zone }, seen) => {
+      const { colors } = scene
+      const full = zoneLabel(zone, Date.now())
+      const label = seen.scale > 900 ? full : full.split(' ')[0]
+      const { x, y } = at(v, seen)
+      top.font = '500 13px "Host Grotesk", system-ui, sans-serif'
+      const width = top.measureText(label).width + 18
+      top.beginPath()
+      top.roundRect(x - width / 2, y - 13, width, 26, 13)
+      top.fillStyle = colors.night()
+      top.fill()
+      top.fillStyle = colors.white()
+      top.textBaseline = 'middle'
+      top.fillText(label, x - width / 2 + 9, y + 1)
     }
 
     const drawPoint = ({ x, y }) => {
@@ -322,6 +346,7 @@ export default function RouteMap({ origin, destination, departure, riskLevel, lo
       if (scene.route.complete) {
         busy = drawRoute(seen, time)
       } else {
+        if (!ends().length) ZONE_LABELS.forEach((label) => drawZone(label, seen))
         for (const end of ends()) {
           const point = at(end.v, seen)
           drawPoint(point)
@@ -369,7 +394,7 @@ export default function RouteMap({ origin, destination, departure, riskLevel, lo
       scene.routeStart = performance.now()
       scene.redraw()
     }).catch(() => {}) // without the outlines the page still works
-    document.fonts?.load('700 15px "Host Grotesk"').then(() => scene.wake())
+    document.fonts?.load('600 15px "Host Grotesk"').then(() => scene.wake())
 
     return () => {
       gone = true

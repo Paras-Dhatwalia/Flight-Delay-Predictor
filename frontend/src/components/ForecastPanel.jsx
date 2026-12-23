@@ -19,21 +19,21 @@ const show = (value, format) => (value == null ? '–' : format(value))
 const Heading = ({ name, airport, weather, sunHeight, color }) => (
   <th scope="col" className={`w-1/2 p-0 text-left font-normal text-night ${color}`}>
     <WeatherTiles weather={weather} sunHeight={sunHeight} className="w-full" />
-    <span className="flex min-h-[3.4rem] items-end justify-between gap-1 px-2.5 pb-2 pt-1.5">
-      <span className="text-[13px] font-medium leading-4">
-        {name}
-        <span className="block font-bold">{airport}</span>
+    <span className="block px-2.5 pb-2 pt-1.5">
+      <span className="block text-[13px] leading-4">{name}</span>
+      <span className="flex min-h-[1.75rem] items-baseline justify-between gap-1">
+        <span className="text-[15px] font-medium leading-7">{airport}</span>
+        {weather.temp_f != null && (
+          <span className="text-[30px] font-medium leading-7 tracking-[-0.055em] xl:text-[23px] roomy:text-[30px]">{Math.round(weather.temp_f)}°F</span>
+        )}
       </span>
-      {weather.temp_f != null && (
-        <span className="text-[29px] font-bold leading-7 tracking-[-0.05em]">{Math.round(weather.temp_f)}°F</span>
-      )}
     </span>
   </th>
 )
 
 // Both bars start at the middle, so the two airports can be compared at a glance
 const Bar = ({ value, full, color, side }) => (
-  <span className={`mt-1 flex h-1 bg-line/10 ${side === 'left' ? 'justify-end' : ''}`}>
+  <span className={`mt-1.5 flex h-1.5 bg-line/10 ${side === 'left' ? 'justify-end' : ''}`}>
     <span className={color} style={{ width: `${clamp((value ?? 0) / full, 0, 1) * 100}%` }} />
   </span>
 )
@@ -48,7 +48,7 @@ export default function ForecastPanel({ forecast, flight }) {
 
   return (
     <section data-feature="weather" className="panel flex h-full flex-col p-4">
-      <h3 className="text-[17px] font-bold leading-6 tracking-[-0.02em]">Weather</h3>
+      <h3 className="text-[19px] font-medium leading-6 tracking-[-0.03em]">Weather</h3>
       {forecast ? (
         <>
           <div className="mt-2.5 overflow-hidden rounded-t-[10px]">
@@ -62,13 +62,13 @@ export default function ForecastPanel({ forecast, flight }) {
               <tbody>
                 {rows.map(({ key, label, format, full }) => (
                   <tr key={key}>
-                    <td className="relative p-0 pr-px pt-2 leading-4">
-                      <span className="block font-semibold tabular-nums">{show(forecast.origin[key], format)}</span>
-                      <span className="absolute left-full top-2 z-10 -translate-x-1/2 whitespace-nowrap text-ink-2">{label}</span>
+                    <td className="relative p-0 pr-px pt-2.5 leading-4">
+                      <span className="block font-medium tabular-nums">{show(forecast.origin[key], format)}</span>
+                      <span className="absolute left-full top-2.5 z-10 -translate-x-1/2 whitespace-nowrap text-ink-2">{label}</span>
                       <Bar value={forecast.origin[key]} full={full} color="bg-sky" side="left" />
                     </td>
-                    <td className="p-0 pl-px pt-2 text-right leading-4">
-                      <span className="block font-semibold tabular-nums">{show(forecast.dest[key], format)}</span>
+                    <td className="p-0 pl-px pt-2.5 text-right leading-4">
+                      <span className="block font-medium tabular-nums">{show(forecast.dest[key], format)}</span>
                       <Bar value={forecast.dest[key]} full={full} color="bg-sage" />
                     </td>
                   </tr>

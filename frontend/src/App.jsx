@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import ErrorToast from './components/ErrorToast'
 import FactorsChart from './components/FactorsChart'
 import FlightCard from './components/FlightCard'
@@ -30,20 +30,10 @@ export default function App() {
   const [flight, setFlight]     = useState(null) // what the result on screen was for
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState(null)
-  const dialRef = useRef(null)
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark)
   }, [isDark])
-
-  // On small screens the answer appears below the form, so bring it into view
-  useEffect(() => {
-    if (!result || !dialRef.current) return
-    const { top, height } = dialRef.current.getBoundingClientRect()
-    if (top + height <= window.innerHeight + 40) return
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    dialRef.current.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
-  }, [result])
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -84,10 +74,10 @@ export default function App() {
         hasResult={Boolean(result)}
         loading={loading}
         header={
-          <div className="panel flex items-center justify-between gap-3 py-2.5 pl-4 pr-2">
+          <div className="panel flex items-center justify-between gap-3 py-3 pl-4 pr-2.5">
             <div className="min-w-0">
-              <h1 className="text-[21px] font-bold leading-6 tracking-[-0.035em]">Flight Delay Predictor</h1>
-              <p className="text-[12.5px] leading-[17px] text-ink-2">
+              <h1 className="text-[clamp(23px,7.2vw,31px)] font-medium leading-[1.05] tracking-[-0.055em]">Flight Delay Predictor</h1>
+              <p className="mt-1 text-[12.5px] leading-[17px] text-ink-2">
                 LightGBM · SHAP Explanations · T-24h Rule
               </p>
             </div>
@@ -113,13 +103,11 @@ export default function App() {
         form={<FlightForm formData={formData} onChange={handleChange} onSubmit={handleSubmit} loading={loading} />}
         dial={
           result && (
-            <div ref={dialRef} className="h-full scroll-mt-9">
-              <GaugeMeter
-                probability={result.delay_probability}
-                riskLevel={result.risk_level}
-                threshold={result.threshold_used}
-              />
-            </div>
+            <GaugeMeter
+              probability={result.delay_probability}
+              riskLevel={result.risk_level}
+              threshold={result.threshold_used}
+            />
           )
         }
         weather={result && <ForecastPanel forecast={result.forecast} flight={flight} />}
