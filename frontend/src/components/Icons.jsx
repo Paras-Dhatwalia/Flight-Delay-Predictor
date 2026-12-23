@@ -42,6 +42,12 @@ export const AlertIcon = () => (
   </Line>
 )
 
+export const SwapIcon = () => (
+  <Line className="h-4 w-4">
+    <path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7" />
+  </Line>
+)
+
 export const CloseIcon = () => (
   <Line>
     <path d="M6 6l12 12M18 6 6 18" />

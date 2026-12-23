@@ -12,11 +12,11 @@ const WIDTHS = { W: 1, M: 0.9, I: 0.3, J: 0.55, L: 0.55, E: 0.6, F: 0.58, O: 0.7
 const codeSize = (name) => `min(72px, ${(87 / [...name].reduce((sum, c) => sum + (WIDTHS[c] ?? 0.68), 0)).toFixed(1)}cqi)`
 
 // Same colours as this airport's state on the map and its column in the weather
-function End({ label, value, color, instant, turn }) {
+function End({ label, value, color, instant, turn, compact }) {
   const name = code(value)
   const found = airport(value)
   return (
-    <div className={`relative flex h-36 [container-type:inline-size] flex-col justify-between overflow-hidden px-3 pb-3 pt-3 xl:h-auto xl:min-h-[6.75rem] xl:short:py-2 text-center text-night ${color}`}>
+    <div className={`relative flex ${compact ? 'h-[7.25rem] md:h-36' : 'h-36'} [container-type:inline-size] flex-col justify-between overflow-hidden px-3 pb-3 pt-3 xl:h-auto xl:min-h-[6.75rem] xl:short:py-2 text-center text-night ${color}`}>
       {name ? (
         <>
           <p className="flex min-h-[3.25rem] xl:short:min-h-[3rem] flex-1 items-center justify-center font-medium leading-none tracking-[-0.055em]" style={{ fontSize: codeSize(name) }}>{name}</p>
@@ -42,7 +42,7 @@ const Fact = ({ children, color }) => (
   </div>
 )
 
-export default function FlightCard({ flight }) {
+export default function FlightCard({ flight, compact, onEdit }) {
   const { airline = '', origin = '', destination = '' } = flight ?? {}
 
   if (![airline, origin, destination].some(code)) {
@@ -64,10 +64,17 @@ export default function FlightCard({ flight }) {
 
   return (
     <section data-feature="flight" className="panel flex flex-col overflow-hidden">
-      <PlaneMosaic night={night} className="aspect-[3/1] shrink-0 md:aspect-[9/4] xl:short:aspect-[9/2]" />
+      <div className="relative shrink-0">
+        <PlaneMosaic night={night} className={`${compact ? 'aspect-[9/2]' : 'aspect-[3/1]'} md:aspect-[9/4] xl:short:aspect-[9/2]`} />
+        {onEdit && (
+          <button type="button" onClick={onEdit} className="button-main absolute right-2 top-2 min-h-[2.5rem] px-3.5 text-[14px] font-medium xl:hidden">
+            Edit flight
+          </button>
+        )}
+      </div>
       <div className="relative grid flex-1 grid-cols-2">
-        <End label="Origin" value={origin} color="bg-sky" instant={instant} turn={2} />
-        <End label="Destination" value={destination} color="bg-sage" instant={instant} turn={3} />
+        <End compact={compact} label="Origin" value={origin} color="bg-sky" instant={instant} turn={2} />
+        <End compact={compact} label="Destination" value={destination} color="bg-sage" instant={instant} turn={3} />
         <span className="absolute bottom-3 left-1/2 flex h-10 w-10 -translate-x-1/2 items-center justify-center rounded-full bg-night text-white">
           <PlaneIcon className="h-5 w-5 rotate-90" />
         </span>

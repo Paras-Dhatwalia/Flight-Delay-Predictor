@@ -1,40 +1,45 @@
-import { PlaneIcon } from './Icons'
+import { airport, shortCity } from '../utils/flightInfo'
+import { searchAirlines, searchAirports } from '../utils/search'
+import ComboField from './ComboField'
+import { Field, Problems } from './Field'
+import { PlaneIcon, SwapIcon } from './Icons'
 
-const Field = ({ label, id, required, code, className = '', ...props }) => (
-  <div
-    className={`relative min-w-0 rounded-[10px] bg-well transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_rgb(var(--line)/0.25)] focus-within:!shadow-[inset_0_0_0_2px_rgb(var(--focus))] ${className}`}
-  >
-    <label htmlFor={id} className="pointer-events-none absolute inset-x-2.5 top-2 truncate text-[12px] leading-4 text-ink-2 [@media(max-width:359px)]:text-[11px] [@media(max-width:359px)]:tracking-[-0.03em]">
-      {label}{required && '\u00a0*'}
-    </label>
-    <input
-      id={id}
-      required={required}
-      {...props}
-      className={`block w-full min-w-0 rounded-[10px] bg-transparent px-2.5 pb-1 pt-6 text-ink focus:outline-none ${
-        code
-          ? 'h-[70px] text-[31px] font-medium uppercase leading-none tracking-[-0.045em] placeholder:text-ink-3/75'
-          : 'h-14 text-base font-medium tracking-[-0.01em] placeholder:text-ink-3 xl:short:text-[13.5px]'
-      }`}
-    />
-  </div>
-)
-
-export default function FlightForm({ formData, onChange, onSubmit, loading }) {
-  const field = (name) => ({ id: name, name, value: formData[name], onChange })
+export default function FlightForm({ formData, problems, onChange, onSwap, onSubmit, loading }) {
+  const field = (name) => ({ id: name, name, value: formData[name], problem: problems[name], onChange: (e) => onChange(name, e.target.value) })
+  const combo = (name) => ({ id: name, value: formData[name], problem: problems[name], onPick: (value) => onChange(name, value) })
+  const from = airport(formData.origin)
 
   return (
     <section data-feature="form" className="panel h-full p-3.5">
-      <h2 className="mb-2.5 text-[19px] font-medium leading-6 tracking-[-0.03em]">Flight Details</h2>
+      <div className="mb-2.5 flex items-center justify-between gap-3">
+        <h2 className="text-[19px] font-medium leading-6 tracking-[-0.03em]">Flight Details</h2>
+        <button
+          type="button"
+          onClick={onSwap}
+          disabled={!formData.origin && !formData.destination}
+          className="button-quiet -my-1 flex min-h-[2.25rem] items-center gap-2 px-3 text-[13px] font-medium"
+        >
+          <SwapIcon />
+          Swap airports
+        </button>
+      </div>
       <form onSubmit={onSubmit} noValidate>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[102fr_115fr_139fr] md:grid-cols-2 lg:grid-cols-[102fr_115fr_139fr]">
-          <Field label="Airline Code" {...field('airline')} placeholder="AA" maxLength={3} required code className="col-span-2 sm:col-span-1 md:col-span-2 lg:col-span-1" />
-          <Field label="Origin Airport" {...field('origin')} placeholder="JFK" maxLength={4} required code />
-          <Field label="Destination Airport" {...field('destination')} placeholder="LAX" maxLength={4} required code />
+        <div className="relative grid grid-cols-2 gap-2 sm:grid-cols-[102fr_115fr_139fr] md:grid-cols-2 lg:grid-cols-[102fr_115fr_139fr]">
+          <ComboField label="Airline Code" {...combo('airline')} search={searchAirlines} placeholder="AA" required className="col-span-2 sm:col-span-1 md:col-span-2 lg:col-span-1" />
+          <ComboField label="Origin Airport" {...combo('origin')} search={searchAirports} placeholder="JFK" required />
+          <ComboField label="Destination Airport" {...combo('destination')} search={searchAirports} placeholder="LAX" required />
+          <Problems fields={['airline', 'origin', 'destination']} problems={problems} />
           <div className="col-span-full grid grid-cols-1 gap-2 xl:short:grid-cols-[1.35fr_1fr]">
-            <Field label="Scheduled Departure" type="datetime-local" {...field('scheduled_departure')} required />
-            <Field label="Tail Number (optional)" {...field('tail_number')} placeholder="N123AA" />
+            <Field
+              label="Scheduled Departure"
+              note={from && `${shortCity(from.city)} time`}
+              type="datetime-local"
+              {...field('scheduled_departure')}
+              required
+            />
+            <Field label="Tail Number (optional)" {...field('tail_number')} placeholder="N123AA" autoComplete="off" />
           </div>
+          <Problems fields={['scheduled_departure', 'tail_number']} problems={problems} />
         </div>
 
         <button

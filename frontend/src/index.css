@@ -84,4 +84,21 @@
   .panel {
     @apply rounded-2xl bg-card shadow-[inset_0_0_0_1px_rgb(var(--line)/0.06),0_10px_30px_rgb(0_0_0/0.16)];
   }
+
+  .button-main,
+  .button-quiet {
+    @apply rounded-[10px] transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .button-main {
+    @apply bg-ink text-card hover:bg-ink/85;
+  }
+
+  .button-quiet {
+    @apply bg-raised text-ink hover:bg-ink hover:text-card;
+  }
+
+  .field-problem:not(:focus-within) {
+    box-shadow: inset 0 0 0 2px rgb(var(--coral));
+  }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { airlineShort, code } from '../utils/flightInfo'
 import { riskStyle } from '../utils/risk'
 import { clamp } from '../utils/sphere'
 
@@ -42,15 +43,32 @@ function Threshold({ at, ...props }) {
   return <line x1={x1} y1={y1} x2={x2} y2={y2} {...props} />
 }
 
-const Figure = ({ label, mark, children }) => (
-  <div className="rounded-[10px] bg-night/10 px-3 py-2">
-    <dt className="flex items-center gap-2 text-[13px] leading-4">
-      {mark && <span className="h-3.5 w-[3px] bg-night" />}
-      {label}
-    </dt>
-    <dd className="mt-0.5 text-lg font-medium leading-6 tracking-[-0.02em]">{children}</dd>
-  </div>
+const Fact = ({ figure, mark, children }) => (
+  <li className="flex items-baseline gap-2.5 py-2 text-[13px] leading-[17px] xl:short:py-1.5">
+    <span className="flex w-12 shrink-0 items-baseline gap-1.5 text-[17px] font-medium tracking-[-0.03em]">
+      {mark && <span className="h-3.5 w-[3px] self-center bg-night" />}
+      {figure}
+    </span>
+    <span className="min-w-0">{children}</span>
+  </li>
 )
+
+const percent = (v) => `${Math.round(v * 100)}%`
+
+// The whole percent that a label covers, from the two cuts the API used
+const RANGES = {
+  Low: ({ threshold_used: cut }) => `under ${percent(cut)}`,
+  Medium: ({ threshold_used: cut, high_threshold: high }) => `${percent(cut)} to ${percent(high)}`,
+  High: ({ high_threshold: high }) => `${percent(high)} and up`,
+}
+
+function recordOf({ level, flights }, flight) {
+  const [from, to] = [code(flight.origin), code(flight.destination)]
+  const count = flights.toLocaleString('en-US')
+  if (level === 'airline_route') return `of ${count} ${airlineShort(flight.airline)} flights from ${from} to ${to} were late in 2024`
+  if (level === 'route') return `of ${count} flights from ${from} to ${to}, all airlines, were late in 2024`
+  return `of ${count} flights leaving ${from}, all routes, were late in 2024`
+}
 
 // One, two or three steps filled, so the order of the levels doesn't rest on colour
 const Steps = ({ step, className }) => (
@@ -61,7 +79,8 @@ const Steps = ({ step, className }) => (
   </span>
 )
 
-export default function GaugeMeter({ probability, riskLevel, threshold }) {
+export default function GaugeMeter({ result, flight, onCompare }) {
+  const { delay_probability: probability, risk_level: riskLevel, threshold_used: threshold, past_record: record } = result
   const reveal = useReveal()
   const { bg, step } = riskStyle(riskLevel)
   const now = clamp(probability, 0, 1) * reveal
@@ -70,9 +89,9 @@ export default function GaugeMeter({ probability, riskLevel, threshold }) {
   return (
     <section
       data-feature="dial"
-      className={`flex h-full flex-col justify-between gap-3 rounded-2xl p-4 text-night shadow-[0_10px_30px_rgb(0_0_0/0.14)] ${bg}`}
+      className={`flex h-full flex-col justify-between gap-3 rounded-2xl p-4 xl:short:gap-2 xl:short:p-3.5 text-night shadow-[0_10px_30px_rgb(0_0_0/0.14)] ${bg}`}
     >
-      <div className="relative mx-auto w-full max-w-[21rem]">
+      <div className="relative mx-auto w-full max-w-[21rem] xl:short:max-w-[13.5rem]">
         <svg viewBox="0 0 320 172" className="block w-full" fill="none" aria-hidden="true">
           <path d={ARC} className="stroke-night/15" strokeWidth="28" />
           <path d={ARC} className="stroke-night" strokeWidth="28" pathLength="100" strokeDasharray={`${now * 100} 200`} />
@@ -82,7 +101,7 @@ export default function GaugeMeter({ probability, riskLevel, threshold }) {
           <Threshold at={threshold} className="stroke-night" strokeWidth="3" />
         </svg>
         <div className="absolute inset-x-0 bottom-0 text-center">
-          <span className={`block font-medium leading-[0.9] tracking-[-0.06em] ${probability >= 0.995 ? 'text-[60px] xl:text-[52px] roomy:text-[60px]' : 'text-[72px] xl:text-[62px] roomy:text-[72px]'}`} aria-hidden="true">
+          <span className={`block font-medium leading-[0.9] tracking-[-0.06em] ${probability >= 0.995 ? 'text-[60px] xl:text-[52px] roomy:text-[60px] xl:short:text-[44px]' : 'text-[72px] xl:text-[62px] roomy:text-[72px] xl:short:text-[52px]'}`} aria-hidden="true">
             {Math.round(now * 100)}%
           </span>
           <span className="sr-only">{Math.round(probability * 100)}%</span>
@@ -103,14 +122,32 @@ export default function GaugeMeter({ probability, riskLevel, threshold }) {
             ? 'High chance of a 15+ min arrival delay.'
             : riskLevel === 'Medium'
             ? 'Moderate delay risk. Monitor before departure.'
+            : result.model_used === 'weather'
+            ? 'Low delay risk based on the forecast and historical patterns.'
             : 'Low delay risk based on historical patterns.'}
         </p>
       </div>
 
-      <dl className="grid grid-cols-2 gap-1.5">
-        <Figure label="Probability">{(probability * 100).toFixed(1)}%</Figure>
-        <Figure label="Threshold" mark>{(threshold * 100).toFixed(0)}%</Figure>
-      </dl>
+      <ul className="divide-y divide-night/20 border-t border-night/20">
+        <Fact figure={percent(result.late_rate_for_risk)}>
+          of {riskLevel} flights ({RANGES[riskLevel](result)}) were late in 2024 tests
+        </Fact>
+        {record && (
+          <Fact figure={percent(record.late_rate)}>
+            {recordOf(record, flight)}
+            {!result.route_seen && '. This route had no flights in the 2024 data'}
+          </Fact>
+        )}
+        <Fact figure={percent(threshold)} mark>Threshold: Medium starts here</Fact>
+      </ul>
+
+      <button
+        type="button"
+        onClick={onCompare}
+        className="min-h-[2.75rem] rounded-[10px] bg-night px-4 text-[15px] font-medium text-white transition-transform duration-150 ease-out active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-night focus-visible:ring-offset-2"
+      >
+        Compare departure times
+      </button>
     </section>
   )
 }

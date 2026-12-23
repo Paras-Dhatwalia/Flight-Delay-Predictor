@@ -63,6 +63,7 @@ VITE_API_URL=http://localhost:8000 npm run dev
 **Tests:**
 ```bash
 python -m pytest
+(cd frontend && npm test)
 ```
 
 ## Weather
@@ -156,13 +157,14 @@ flight-delay-predictor/
 │   └── src/
 │       ├── App.jsx
 │       ├── components/
-│       │   ├── FlightForm.jsx
-│       │   ├── PredictionResult.jsx
+│       │   ├── Shell.jsx           # Page layout, wide and narrow
+│       │   ├── FlightForm.jsx      # With ComboField.jsx, Field.jsx
+│       │   ├── RouteMap.jsx
 │       │   ├── GaugeMeter.jsx
-│       │   ├── FactorsChart.jsx
-│       │   ├── LoadingSkeleton.jsx
-│       │   └── ErrorToast.jsx
-│       └── utils/                  # api.js, featureLabels.js
+│       │   ├── ForecastPanel.jsx
+│       │   ├── FactorsChart.jsx    # With AllFactors.jsx
+│       │   └── DepartureTimes.jsx
+│       └── utils/                  # api.js, search.js, flightCheck.js, factors.js
 ├── tests/                          # pytest suite
 ├── docker-compose.yml
 ├── requirements.txt
@@ -183,7 +185,7 @@ flight-delay-predictor/
   "tail_number": null
 }
 
-// Response (top_factors shortened)
+// Response (factors shortened)
 {
   "delay_probability": 0.4339,
   "prediction": 1,
@@ -193,11 +195,24 @@ flight-delay-predictor/
     {"feature": "airline_hour_delay_rate", "impact": 0.0527}
   ],
   "threshold_used": 0.2013,
-  "forecast": null
+  "high_threshold": 0.3624,
+  "model_used": "history",
+  "forecast": null,
+  "forecast_status": "too_far_ahead",
+  "late_rate_for_risk": 0.421,
+  "baseline": 0.1892,
+  "all_factors": [{"feature": "month", "impact": 0.0941, "value": 7}],
+  "past_record": {"level": "route", "late_rate": 0.2472, "flights": 6351},
+  "route_seen": true
 }
 ```
 
-`impact` is the change in delay probability: 0.0941 means +9.4 percentage points.
+- `impact` is the change in delay probability: 0.0941 means +9.4 percentage points. `baseline` plus the impacts of `all_factors` is `delay_probability`. `value` is what the model was told.
+- `forecast_status` is `included`, `too_far_ahead`, `not_covered` or `unavailable`.
+- `late_rate_for_risk` is how often flights with this risk level were late in held-out weeks of 2024.
+- `past_record` is how often such flights were late in 2024: this airline on this route, or the whole route (`route`), or the whole origin airport (`airport`) when there were fewer than 100 flights.
+
+Unknown airlines and airports, equal airports and past departures are refused with status 422 and `{"error", "detail", "field"}`, where `field` names the input to correct.
 
 **Risk levels** (cut-offs are set during training and saved in `params.json`):
 
@@ -208,6 +223,21 @@ flight-delay-predictor/
 | High | above 40% | 10% | 51% | above 36% | 10% | 42% |
 
 Shares and late rates are from held-out weeks of 2024.
+
+### POST /departure-times
+
+Takes the same request and answers for the same flight at other hours of its day. All rows use one model and one forecast. `delay_probability` is `null` where the other model would have to answer. Hours with fewer than 100 flights from the origin in 2024 are left out.
+
+```json
+{
+  "model_used": "weather",
+  "forecast_issued": "2026-12-23T00:00Z",
+  "times": [
+    {"time": "12:30", "is_original": true,  "delay_probability": 0.7365, "risk_level": "High"},
+    {"time": "23:30", "is_original": false, "delay_probability": 0.3352, "risk_level": "Medium"}
+  ]
+}
+```
 
 ### GET /health
 

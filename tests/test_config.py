@@ -1,3 +1,6 @@
+import json
+import re
+
 import joblib
 import pytest
 
@@ -23,3 +26,19 @@ def test_every_feature_has_the_same_label_in_both_apps():
     js = (ROOT / "frontend/src/utils/featureLabels.js").read_text()
     for name, label in FEATURE_DISPLAY.items():
         assert f"  {name}: '{label}'," in js
+
+
+def test_the_page_offers_exactly_the_flights_the_api_accepts():
+    path = ARTIFACTS / "pipeline.pkl"
+    if not path.exists():
+        pytest.skip("trained artifacts are not available")
+    pipeline = joblib.load(path)
+
+    def codes(file, name):
+        js = (ROOT / "frontend/src/utils" / file).read_text()
+        return set(json.loads(re.search(rf"{name} = (\{{.*?\}})(?=\n|$)", js, re.S).group(1)))
+
+    airports = pipeline.known("origin_delay_rate") | pipeline.known("dest_delay_rate")
+    assert codes("airports.js", "AIRPORTS") == airports
+    assert codes("places.js", "CITIES") == airports
+    assert codes("places.js", "AIRLINES") == pipeline.known("airline_delay_rate")
