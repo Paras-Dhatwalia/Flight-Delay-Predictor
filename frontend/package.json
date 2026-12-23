@@ -8,8 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource/b612": "^5.3.1",
-    "@fontsource/b612-mono": "^5.3.1",
+    "@fontsource/host-grotesk": "^5.3.1",
     "axios": "^1.7.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

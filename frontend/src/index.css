@@ -1,6 +1,7 @@
-@import '@fontsource/b612/latin-400.css';
-@import '@fontsource/b612/latin-700.css';
-@import '@fontsource/b612-mono/latin-400.css';
+@import '@fontsource/host-grotesk/latin-400.css';
+@import '@fontsource/host-grotesk/latin-500.css';
+@import '@fontsource/host-grotesk/latin-600.css';
+@import '@fontsource/host-grotesk/latin-700.css';
 
 @tailwind base;
 @tailwind components;
@@ -9,40 +10,79 @@
 @layer base {
   :root {
     color-scheme: light;
-    --page: 245 247 250;
-    --card: 255 255 255;
-    --raised: 236 239 244;
-    --ink: 17 24 39;
-    --ink-2: 75 85 101;
-    --ink-3: 92 101 119;
-    --band: 5 8 16;
-    --band-ink: 238 242 249;
-    --accent: 37 99 235;
-    --accent-strong: 29 78 216;
-    --up: 220 38 38;
-    --down: 37 99 235;
-    --risk-low: 22 163 74;
-    --risk-medium: 217 119 6;
-    --risk-high: 220 38 38;
+
+    /* The flat palette. Same in both themes, always with near-black on top. */
+    --sky: 173 206 236;
+    --sage: 171 195 175;
+    --lime: 205 240 77;
+    --coral: 247 147 108;
+    --orange: 243 189 120;
+    --night: 12 12 12;
+    --white: 255 255 255;
+
+    --page: 224 224 224;
+    --card: 241 241 241;
+    --raised: 226 226 226;
+    --well: 255 255 255;
+    --ink: 12 12 12;
+    --ink-2: 70 70 70;
+    --ink-3: 88 88 88;
+    --line: 12 12 12;
+    --focus: 12 12 12;
+
+    --map-sea: 224 224 224;
+    --map-cross: 255 255 255;
+    --map-land: 234 234 234;
+    --map-us: 250 250 250;
+    --map-line: 12 12 12;
+    --map-city: 12 12 12;
+    --map-shade: 12 12 12;
+    --map-dusk: 0.012;
+    --map-detail: 0.13;
+    --map-border: 0.42;
+    --map-route: 12 12 12;
+    --map-casing: 12 12 12;
   }
 
   .dark {
     color-scheme: dark;
-    --page: 11 13 20;
-    --card: 17 22 31;
-    --raised: 30 37 50;
-    --ink: 238 240 245;
-    --ink-2: 171 178 193;
-    --ink-3: 143 151 169;
-    --band: 5 8 16;
-    --up: 240 113 107;
-    --down: 91 147 245;
-    --risk-low: 76 195 138;
-    --risk-medium: 240 180 41;
-    --risk-high: 240 113 107;
+    --page: 17 18 18;
+    --card: 27 28 28;
+    --raised: 43 44 44;
+    --well: 43 44 44;
+    --ink: 244 244 244;
+    --ink-2: 186 188 188;
+    --ink-3: 160 162 162;
+    --line: 255 255 255;
+    --focus: 173 206 236;
+
+    --map-sea: 19 20 20;
+    --map-cross: 84 87 88;
+    --map-land: 33 34 34;
+    --map-us: 50 52 52;
+    --map-line: 255 255 255;
+    --map-city: 255 255 255;
+    --map-shade: 0 0 0;
+    --map-dusk: 0.06;
+    --map-detail: 0.12;
+    --map-border: 0.42;
+    --map-route: 255 255 255;
+    --map-casing: 12 12 12;
   }
 
   body {
     @apply bg-page font-sans text-ink antialiased;
+  }
+
+  /* The browser's own calendar button, quieter */
+  input::-webkit-calendar-picker-indicator {
+    margin-left: 0;
+    opacity: 0.6;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl bg-card shadow-[inset_0_0_0_1px_rgb(var(--line)/0.06),0_10px_30px_rgb(0_0_0/0.16)];
   }
 }

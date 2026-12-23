@@ -1,34 +1,45 @@
-import WeatherScene from './WeatherScene'
+import { code } from '../utils/flightInfo'
+import { clamp } from '../utils/sphere'
+import { sunHeights } from '../utils/sunHeights'
+import WeatherTiles from './WeatherTiles'
 
 const percent = (v) => `${Math.round(v)}%`
 
+// `full` is the value that fills the bar
 const ROWS = [
-  { key: 'gust_kt',         label: 'Gusts',         format: (v) => `${Math.round(v)} kt` },
-  { key: 'precip_pct',      label: 'Rain or snow',  format: percent },
-  { key: 'thunder_pct',     label: 'Thunderstorms', format: percent },
-  { key: 'low_ceiling_pct', label: 'Low cloud',     format: percent },
-  { key: 'snow_in',         label: 'Snow',          format: (v) => `${v} in`, onlyAboveZero: true },
+  { key: 'gust_kt',         label: 'Gusts',         full: 60,  format: (v) => `${Math.round(v)} kt` },
+  { key: 'precip_pct',      label: 'Rain or snow',  full: 100, format: percent },
+  { key: 'thunder_pct',     label: 'Thunderstorms', full: 100, format: percent },
+  { key: 'low_ceiling_pct', label: 'Low cloud',     full: 100, format: percent },
+  { key: 'snow_in',         label: 'Snow',          full: 12,  format: (v) => `${v} in`, onlyAboveZero: true },
 ]
 
 const show = (value, format) => (value == null ? '–' : format(value))
 
-function AirportHeading({ name, weather, id, sunHeight }) {
-  return (
-    <th scope="col" className="w-1/2 p-0 font-normal">
-      <span className="relative block h-32 overflow-hidden rounded-xl p-4 text-left text-white [text-shadow:0_1px_6px_rgba(10,18,34,0.55)] sm:h-36">
-        <WeatherScene weather={weather} id={id} sunHeight={sunHeight} />
-        <span className="relative block text-[13px] leading-5">{name}</span>
-        {weather.temp_f != null && (
-          <span className="relative mt-1 block text-[40px] leading-[44px] tracking-[-0.02em]">
-            {Math.round(weather.temp_f)}°F
-          </span>
-        )}
+const Heading = ({ name, airport, weather, sunHeight, color }) => (
+  <th scope="col" className={`w-1/2 p-0 text-left font-normal text-night ${color}`}>
+    <WeatherTiles weather={weather} sunHeight={sunHeight} className="w-full" />
+    <span className="flex min-h-[3.4rem] items-end justify-between gap-1 px-2.5 pb-2 pt-1.5">
+      <span className="text-[13px] font-medium leading-4">
+        {name}
+        <span className="block font-bold">{airport}</span>
       </span>
-    </th>
-  )
-}
+      {weather.temp_f != null && (
+        <span className="text-[29px] font-bold leading-7 tracking-[-0.05em]">{Math.round(weather.temp_f)}°F</span>
+      )}
+    </span>
+  </th>
+)
 
-export default function ForecastPanel({ forecast, sun }) {
+// Both bars start at the middle, so the two airports can be compared at a glance
+const Bar = ({ value, full, color, side }) => (
+  <span className={`mt-1 flex h-1 bg-line/10 ${side === 'left' ? 'justify-end' : ''}`}>
+    <span className={color} style={{ width: `${clamp((value ?? 0) / full, 0, 1) * 100}%` }} />
+  </span>
+)
+
+export default function ForecastPanel({ forecast, flight }) {
+  const sun = sunHeights(flight)
   const rows = forecast
     ? ROWS.filter(({ key, onlyAboveZero }) =>
         [forecast.origin[key], forecast.dest[key]].some((v) => (onlyAboveZero ? v > 0 : v != null))
@@ -36,43 +47,50 @@ export default function ForecastPanel({ forecast, sun }) {
     : []
 
   return (
-    <div className="border-b border-ink/10 p-5 sm:p-8">
-      <h3 className="text-base font-bold leading-6">Weather</h3>
+    <section data-feature="weather" className="panel flex h-full flex-col p-4">
+      <h3 className="text-[17px] font-bold leading-6 tracking-[-0.02em]">Weather</h3>
       {forecast ? (
         <>
-          <div className="-mx-2 mt-3 sm:-mx-3">
-            <table className="w-full table-fixed border-separate border-spacing-x-2 border-spacing-y-0 text-sm sm:border-spacing-x-3">
+          <div className="mt-2.5 overflow-hidden rounded-t-[10px]">
+            <table className="w-full table-fixed border-collapse text-[13.5px]">
               <thead>
                 <tr>
-                  <AirportHeading name="Origin" weather={forecast.origin} id="origin" sunHeight={sun.origin} />
-                  <AirportHeading name="Destination" weather={forecast.dest} id="dest" sunHeight={sun.destination} />
+                  <Heading name="Origin" airport={code(flight.origin)} weather={forecast.origin} sunHeight={sun.origin} color="bg-sky" />
+                  <Heading name="Destination" airport={code(flight.destination)} weather={forecast.dest} sunHeight={sun.destination} color="bg-sage" />
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ key, label, format }) => (
+                {rows.map(({ key, label, format, full }) => (
                   <tr key={key}>
-                    {[forecast.origin[key], forecast.dest[key]].map((value, i) => (
-                      <td key={i} className="border-b border-ink/10 px-1 py-2 leading-5 sm:px-4">
-                        <span className="flex flex-wrap justify-between gap-x-2">
-                          <span className="text-ink-2">{label}</span>
-                          <span className="tabular-nums">{show(value, format)}</span>
-                        </span>
-                      </td>
-                    ))}
+                    <td className="relative p-0 pr-px pt-2 leading-4">
+                      <span className="block font-semibold tabular-nums">{show(forecast.origin[key], format)}</span>
+                      <span className="absolute left-full top-2 z-10 -translate-x-1/2 whitespace-nowrap text-ink-2">{label}</span>
+                      <Bar value={forecast.origin[key]} full={full} color="bg-sky" side="left" />
+                    </td>
+                    <td className="p-0 pl-px pt-2 text-right leading-4">
+                      <span className="block font-semibold tabular-nums">{show(forecast.dest[key], format)}</span>
+                      <Bar value={forecast.dest[key]} full={full} color="bg-sage" />
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="mt-4 text-xs leading-5 text-ink-3">
+          <p className="mt-auto pt-3 text-[12px] leading-4 text-ink-3">
             NOAA National Blend of Models, issued {forecast.issued}
           </p>
         </>
       ) : (
-        <p className="mt-2 max-w-prose text-sm leading-6 text-ink-2">
-          Not included: either the flight is outside the 3 days NOAA&apos;s forecasts cover, or NOAA can&apos;t be reached. This estimate uses flight history only.
-        </p>
+        <>
+          <div className="mt-2.5 flex overflow-hidden rounded-[10px] bg-raised text-ink/15">
+            <WeatherTiles className="w-1/2" />
+            <WeatherTiles className="w-1/2" />
+          </div>
+          <p className="mt-3 max-w-prose text-[14px] leading-5 text-ink-2">
+            Not included: either the flight is outside the 3 days NOAA&apos;s forecasts cover, or NOAA can&apos;t be reached. This estimate uses flight history only.
+          </p>
+        </>
       )}
-    </div>
+    </section>
   )
 }

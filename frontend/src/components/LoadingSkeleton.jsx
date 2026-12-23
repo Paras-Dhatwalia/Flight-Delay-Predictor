@@ -1,26 +1,21 @@
-const Block = ({ className }) => <div className={`rounded bg-raised ${className}`} />
+import { Shape } from './Pattern'
 
-export default function LoadingSkeleton() {
+const NAMES = ['square', 'quarter', 'half', 'diamond', 'square', 'triangle', 'circle', 'leaf']
+
+// Tiles that light up in turn, in the place each result card will take
+export default function LoadingSkeleton({ columns = 6, rows = 5, offset = 0 }) {
   return (
-    <div
-      className="mt-6 grid overflow-hidden rounded-2xl border border-ink/10 bg-card motion-safe:animate-pulse lg:mt-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
-      aria-hidden="true"
-    >
-      {/* Dial placeholder */}
-      <div className="border-b border-ink/10 p-5 sm:p-8 lg:border-r">
-        <div className="mx-auto aspect-[2/1] w-full max-w-[20rem] rounded-t-full bg-raised" />
-        <Block className="mt-8 h-4 w-20" />
-        <Block className="mt-3 h-8 w-36" />
-        <Block className="mt-3 h-4 w-full max-w-xs" />
-      </div>
-
-      {/* Weather and factor placeholders */}
-      <div className="space-y-4 p-5 sm:p-8">
-        <Block className="h-5 w-24" />
-        {Array.from({ length: 7 }, (_, i) => (
-          <Block key={i} className="h-5" />
-        ))}
-      </div>
+    <div className="panel h-full min-h-[15rem] overflow-hidden" aria-hidden="true">
+      <svg viewBox={`0 0 ${columns} ${rows}`} preserveAspectRatio="xMidYMid slice" className="block h-full w-full">
+        {Array.from({ length: columns * rows }, (_, i) => {
+          const [x, y] = [i % columns, Math.floor(i / columns)]
+          return (
+            <g key={i} className="opacity-60 motion-safe:animate-tile" style={{ animationDelay: `${(x + y + offset) * 90}ms` }}>
+              <Shape name={NAMES[(x * 3 + y * 5 + offset) % 8]} x={x} y={y} turn={(x + y * 3) % 4} className="fill-line/15" />
+            </g>
+          )
+        })}
+      </svg>
     </div>
   )
 }
