@@ -1,3 +1,4 @@
+import datetime as dt
 import shutil
 import subprocess
 import sys
@@ -7,8 +8,9 @@ import pytest
 from backend.app import model as model_module
 from tests.conftest import ARTIFACTS, ROOT
 
+DAY = dt.date.today() + dt.timedelta(days=60)
 FLIGHT = {"airline": "AA", "origin": "JFK", "destination": "LAX",
-          "scheduled_departure": "2026-12-15T14:30:00"}
+          "scheduled_departure": f"{DAY}T14:30:00"}
 
 
 def test_health_ok(client):
@@ -27,7 +29,7 @@ def test_health_and_predict_are_503_without_a_model(client, monkeypatch, tmp_pat
 @pytest.mark.parametrize("hour", [6, 10, 14, 18, 21])
 def test_label_never_contradicts_prediction(client, hour):
     r = client.post("/predict", json={
-        **FLIGHT, "scheduled_departure": f"2026-12-15T{hour:02d}:30:00"})
+        **FLIGHT, "scheduled_departure": f"{DAY}T{hour:02d}:30:00"})
     assert r.status_code == 200
     body = r.json()
     assert 0 <= body["delay_probability"] <= 1
@@ -38,6 +40,41 @@ def test_factors_are_small_probability_changes_that_match_the_prediction(client)
     body = client.post("/predict", json=FLIGHT).json()
     assert len(body["top_factors"]) == 5
     assert all(abs(f["impact"]) < 0.5 for f in body["top_factors"])
+    total = body["baseline"] + sum(f["impact"] for f in body["all_factors"])
+    assert total == pytest.approx(body["delay_probability"], abs=1e-3)
+    assert [f["feature"] for f in body["all_factors"][:5]] == [f["feature"] for f in body["top_factors"]]
+
+
+@pytest.mark.parametrize("change,field,hint", [
+    ({"origin": "ZZZ"}, "origin", "ZZZ isn't an airport"),
+    ({"destination": "KORD"}, "destination", "3-letter airport code ORD"),
+    ({"airline": "QQ"}, "airline", "QQ isn't an airline"),
+    ({"destination": "JFK"}, "destination", "same airport"),
+    ({"scheduled_departure": "2025-01-10T08:00:00"}, "scheduled_departure", "already passed"),
+])
+@pytest.mark.parametrize("path", ["/predict", "/departure-times"])
+def test_refuses_flights_it_knows_nothing_about(client, path, change, field, hint):
+    r = client.post(path, json={**FLIGHT, **change})
+    assert r.status_code == 422
+    assert r.json()["field"] == field
+    assert hint in r.json()["detail"]
+
+
+def test_a_departure_is_judged_by_the_clock_at_its_origin(client):
+    from zoneinfo import ZoneInfo
+    now = dt.datetime.now(ZoneInfo("Pacific/Honolulu")).replace(tzinfo=None)
+    for minutes, status in ((30, 200), (-30, 422)):
+        when = (now + dt.timedelta(minutes=minutes)).isoformat(timespec="seconds")
+        r = client.post("/predict", json={**FLIGHT, "origin": "HNL", "scheduled_departure": when})
+        assert r.status_code == status
+
+
+def test_past_record_falls_back_to_a_group_with_enough_flights(client):
+    own = client.post("/predict", json=FLIGHT).json()
+    assert own["past_record"]["level"] == "airline_route" and own["past_record"]["flights"] >= 100
+    unflown = client.post("/predict", json={**FLIGHT, "origin": "MDW", "destination": "HNL"}).json()
+    assert unflown["past_record"]["level"] == "airport"
+    assert unflown["route_seen"] is False
 
 
 def test_unflown_route_still_works(client):

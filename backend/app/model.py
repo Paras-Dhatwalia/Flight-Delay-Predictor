@@ -19,7 +19,7 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
-from src.utils.calibration import Calibration, to_percentage_points
+from src.utils.calibration import Calibration, expit, to_percentage_points
 from src.weather.predictor import WeatherPredictor
 from src.utils.risk import DEFAULT_HIGH, risk_level as to_risk_level
 
@@ -43,6 +43,7 @@ except ImportError:
     logger.warning("shap not installed; SHAP factors will be unavailable.")
 
 TOP_N_FACTORS = 5
+MIN_RECORD = 100  # flights needed before a past delay rate means much
 
 
 class FlightDelayModel:
@@ -64,6 +65,7 @@ class FlightDelayModel:
         self.threshold: float = 0.5
         self.high_threshold: float = DEFAULT_HIGH
         self.calibration = Calibration()
+        self.late_rates: dict[str, float] = {}
         self.weather: Optional[WeatherPredictor] = None
         self.version: str = "unknown"
         self.is_loaded: bool = False
@@ -102,6 +104,7 @@ class FlightDelayModel:
                 self.threshold = float(params.get("threshold", self.threshold))
                 self.high_threshold = float(params.get("high_threshold", self.high_threshold))
                 self.calibration = Calibration.from_params(params)
+                self.late_rates = params.get("held_out_weeks", {}).get("late_rate_by_risk", {})
                 self.weather = WeatherPredictor.load(self.artifacts_dir, params)
                 logger.info("Loaded params.json; threshold=%.3f", self.threshold)
             except Exception as exc:
@@ -156,8 +159,8 @@ class FlightDelayModel:
 
         Returns
         -------
-        dict with probability, prediction, risk_level, top_factors, threshold and
-        forecast (None when no weather forecast covers the flight)
+        dict with probability, prediction, risk_level, factors, baseline, the two
+        cut-offs, and forecast (None when no weather forecast covers the flight)
         """
         if not self.is_loaded:
             raise RuntimeError("Model is not loaded. Check artifacts directory.")
@@ -171,14 +174,11 @@ class FlightDelayModel:
         if self.weather is not None:
             w = self.weather.predict(raw_df, transformed)
             if w is not None:
-                return {
-                    "probability": w["probability"],
-                    "prediction": int(w["probability"] >= w["threshold"]),
-                    "risk_level": to_risk_level(w["probability"], w["threshold"], w["high_threshold"]),
-                    "top_factors": self._top(to_percentage_points(w["shap"], w["base_value"])),
-                    "threshold": w["threshold"],
-                    "forecast": w["forecast"],
-                }
+                return self._answer(
+                    w["probability"], w["threshold"], w["high_threshold"], self.weather.late_rates,
+                    to_percentage_points(w["shap"], w["base_value"]), w["base_value"], w["values"],
+                    forecast=w["forecast"], forecast_status="included", model_used="weather",
+                )
 
         # Select and align feature columns
         feat_df = self._align_features(transformed)
@@ -187,19 +187,89 @@ class FlightDelayModel:
         raw_probs = self._model.predict(feat_df)
         probability = float(self.calibration.probability(raw_probs[0]))
 
-        return {
-            "probability": probability,
-            "prediction": int(probability >= self.threshold),
-            "risk_level": to_risk_level(probability, self.threshold, self.high_threshold),
-            "top_factors": self._shap_factors(feat_df),
-            "threshold": self.threshold,
-            "forecast": None,
-        }
+        points, base = self._shap_points(feat_df)
+        return self._answer(
+            probability, self.threshold, self.high_threshold, self.late_rates,
+            points, base, feat_df.iloc[0].to_dict(),
+            forecast=None, model_used="history",
+            forecast_status="unavailable" if self.weather is None else self.weather.missing_reason(raw_df, transformed),
+        )
 
     @staticmethod
-    def _top(points: dict) -> list[dict]:
-        pairs = sorted(points.items(), key=lambda x: abs(x[1]), reverse=True)
-        return [{"feature": n, "impact": round(v, 6)} for n, v in pairs[:TOP_N_FACTORS]]
+    def _answer(probability, threshold, high_threshold, late_rates, points, base, values, **extra) -> dict:
+        risk = to_risk_level(probability, threshold, high_threshold)
+        factors = [
+            {"feature": n, "impact": round(v, 6),
+             "value": None if np.isnan(values[n]) else round(float(values[n]), 4)}
+            for n, v in sorted(points.items(), key=lambda x: abs(x[1]), reverse=True)
+        ]
+        return {
+            "probability": probability,
+            "prediction": int(probability >= threshold),
+            "risk_level": risk,
+            "top_factors": [{"feature": f["feature"], "impact": f["impact"]} for f in factors[:TOP_N_FACTORS]],
+            "all_factors": factors,
+            "baseline": None if base is None else float(expit(base)),
+            "threshold": threshold,
+            "high_threshold": high_threshold,
+            "late_rate_for_risk": late_rates.get(risk),
+            **extra,
+        }
+
+    def past_record(self, airline: str, origin: str, dest: str) -> Optional[dict]:
+        """How often such flights were late, from the narrowest group with enough of them."""
+        for level, table, key in (
+            ("airline_route", "airline_route_delay_rate", (airline, origin, dest)),
+            ("route", "route_delay_rate", (origin, dest)),
+            ("airport", "origin_delay_rate", (origin,)),
+        ):
+            late, flights = self.pipeline.record(table, *key)
+            if flights >= MIN_RECORD:
+                return {"level": level, "late_rate": round(late / flights, 4), "flights": flights}
+        return None
+
+    def departure_times(self, raw_df: pd.DataFrame, earliest: int = 0) -> dict:
+        """The same flight at other hours of its day, all answered by one model on one forecast.
+
+        ``earliest`` is the first minute of the day still ahead. Hours at which the
+        airport had next to no flights are left out.
+        """
+        original = int(raw_df["CRS_DEP_TIME"].iloc[0])
+        origin = raw_df["ORIGIN"].iloc[0]
+        times = [
+            t for t in (hour * 100 + original % 100 for hour in range(24))
+            if t == original or (
+                t // 100 * 60 + t % 100 >= earliest
+                and self.pipeline.record("origin_hour_delay_rate", origin, t // 100)[1] >= MIN_RECORD)
+        ]
+        flights = pd.concat([raw_df] * len(times), ignore_index=True).assign(CRS_DEP_TIME=times)
+        features = self.pipeline.transform(flights)
+
+        latest = self.weather.live.get() if self.weather is not None else None
+        weather = (np.full(len(times), np.nan) if latest is None
+                   else self.weather.probabilities(flights, features, latest))
+        uses_weather = not np.isnan(weather[times.index(original)])
+        if uses_weather:
+            probabilities, cuts = weather, (self.weather.threshold, self.weather.high_threshold)
+        else:
+            raw = self._model.predict(self._align_features(features))
+            # Hours that have a forecast would get the other model's answer
+            probabilities = np.where(np.isnan(weather), self.calibration.probability(raw), np.nan)
+            cuts = (self.threshold, self.high_threshold)
+        return {
+            "model_used": "weather" if uses_weather else "history",
+            "forecast_issued": latest[1].strftime("%Y-%m-%dT%H:%MZ") if uses_weather else None,
+            "times": [
+                {"time": f"{t // 100:02d}:{t % 100:02d}", "is_original": t == original,
+                 "delay_probability": None if np.isnan(p) else round(float(p), 4),
+                 "risk_level": None if np.isnan(p) else to_risk_level(p, *cuts)}
+                for t, p in zip(times, probabilities)
+            ],
+        }
+
+    @property
+    def pipeline(self):
+        return self._pipeline
 
     def get_version(self) -> str:
         return self.version
@@ -222,9 +292,10 @@ class FlightDelayModel:
         )
         return transformed
 
-    def _shap_factors(self, feat_df: pd.DataFrame) -> list[dict]:
+    def _shap_points(self, feat_df: pd.DataFrame) -> tuple[dict, Optional[float]]:
+        """Each feature's share of the probability, and the baseline in log-odds."""
         if self._explainer is None:
-            return []
+            return {}, None
         try:
             shap_vals = self._explainer.shap_values(feat_df)
             if isinstance(shap_vals, list):
@@ -233,11 +304,11 @@ class FlightDelayModel:
                 sv = np.array(shap_vals[0])
             names = list(feat_df.columns) if len(feat_df.columns) else [f"f{i}" for i in range(len(sv))]
             base = float(np.ravel(self._explainer.expected_value)[-1])
-            points = to_percentage_points(*self.calibration.shap(dict(zip(names, sv.tolist())), base))
-            return self._top(points)
+            shap_values, base = self.calibration.shap(dict(zip(names, sv.tolist())), base)
+            return to_percentage_points(shap_values, base), base
         except Exception as exc:
             logger.warning("SHAP computation failed: %s", exc)
-            return []
+            return {}, None
 
 
 # ---------------------------------------------------------------------------

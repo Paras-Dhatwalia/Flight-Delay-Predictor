@@ -30,7 +30,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import model as model_module
 from . import features
-from .schemas import ErrorResponse, FactorItem, HealthResponse, PredictRequest, PredictResponse
+from .checks import FlightError, check_flight, local_departure, local_now
+from .schemas import (
+    DepartureTimesResponse, ErrorResponse, HealthResponse, PredictRequest, PredictResponse,
+)
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -130,6 +133,14 @@ async def validation_handler(request: Request, exc: RequestValidationError) -> J
     )
 
 
+@app.exception_handler(FlightError)
+async def flight_error_handler(request: Request, exc: FlightError) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content=ErrorResponse(error="Check the flight", detail=str(exc), field=exc.field).model_dump(),
+    )
+
+
 @app.exception_handler(ValueError)
 async def value_error_handler(request: Request, exc: ValueError) -> JSONResponse:
     logger.warning("ValueError on %s: %s", request.url.path, exc)
@@ -185,31 +196,25 @@ async def health(response: Response) -> HealthResponse:
     )
 
 
-@app.post(
-    "/predict",
-    response_model=PredictResponse,
-    tags=["Prediction"],
-    responses={
-        400: {"model": ErrorResponse},
-        422: {"model": ErrorResponse},
-        503: {"model": ErrorResponse},
-    },
-)
+_ERRORS = {code: {"model": ErrorResponse} for code in (400, 422, 503)}
+
+
+def _ready_model() -> model_module.FlightDelayModel:
+    mdl = model_module.get_model()
+    if not mdl.is_loaded:
+        logger.error("Request received but model is not loaded.")
+        raise StarletteHTTPException(503, "The prediction model is not loaded.")
+    return mdl
+
+
+@app.post("/predict", response_model=PredictResponse, tags=["Prediction"], responses=_ERRORS)
 def predict(request_body: PredictRequest) -> PredictResponse:
     """Predict flight delay probability with SHAP feature explanations."""
     t_start = time.perf_counter()
     request_hash = hashlib.sha256(request_body.model_dump_json().encode()).hexdigest()[:16]
 
-    mdl = model_module.get_model()
-    if not mdl.is_loaded:
-        logger.error("[%s] Predict called but model is not loaded.", request_hash)
-        return JSONResponse(
-            status_code=503,
-            content=ErrorResponse(
-                error="Service Unavailable",
-                detail="The prediction model is not loaded.",
-            ).model_dump(),
-        )
+    mdl = _ready_model()
+    check_flight(request_body, mdl.pipeline)
 
     raw_df = features.request_to_raw_df(request_body)
     result = mdl.predict(raw_df)
@@ -226,10 +231,24 @@ def predict(request_body: PredictRequest) -> PredictResponse:
         delay_probability=round(result["probability"], 4),
         prediction=result["prediction"],
         risk_level=result["risk_level"],
-        top_factors=[FactorItem(**f) for f in result["top_factors"]],
         threshold_used=result["threshold"],
-        forecast=result["forecast"],
+        past_record=mdl.past_record(request_body.airline, request_body.origin, request_body.destination),
+        route_seen=mdl.pipeline.has_route(request_body.origin, request_body.destination),
+        **{key: result[key] for key in (
+            "top_factors", "all_factors", "baseline", "high_threshold", "late_rate_for_risk",
+            "forecast", "forecast_status", "model_used")},
     )
+
+
+@app.post("/departure-times", response_model=DepartureTimesResponse, tags=["Prediction"], responses=_ERRORS)
+def departure_times(request_body: PredictRequest) -> DepartureTimesResponse:
+    """The same flight at other hours of the same day, scored by the same model and forecast."""
+    mdl = _ready_model()
+    check_flight(request_body, mdl.pipeline)
+    now = local_now(request_body.origin)
+    today = local_departure(request_body).date() == now.date()
+    return DepartureTimesResponse(**mdl.departure_times(
+        features.request_to_raw_df(request_body), earliest=now.hour * 60 + now.minute if today else 0))
 
 
 # ---------------------------------------------------------------------------

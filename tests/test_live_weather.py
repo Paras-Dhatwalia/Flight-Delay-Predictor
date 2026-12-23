@@ -92,16 +92,42 @@ def test_forecast_is_used_and_reported(stormy_client):
     assert (body["risk_level"] == "Low") == (body["prediction"] == 0)
 
 
-@pytest.mark.parametrize("when,origin", [
-    ("2026-12-26T12:00:00", "LAX"),  # beyond the forecast
-    ("2026-12-20T12:00:00", "LAX"),  # before it
-    ("2026-12-22T12:00:00", "BOS"),  # airport missing from this bulletin
+@pytest.mark.parametrize("when,origin,why", [
+    ("2026-12-26T12:00:00", "LAX", "too_far_ahead"),
+    ("2026-12-24T04:00:00", "LAX", "too_far_ahead"),  # leaves in reach, lands beyond it
+    ("2026-12-22T12:00:00", "BOS", "not_covered"),    # airport missing from this bulletin
 ])
-def test_falls_back_to_history_when_not_covered(stormy_client, when, origin):
+def test_falls_back_to_history_when_not_covered(stormy_client, when, origin, why):
     body = ask(stormy_client, when, origin)
     assert body["forecast"] is None
+    assert (body["forecast_status"], body["model_used"]) == (why, "history")
     params = json.loads((ARTIFACTS / "params.json").read_text())
     assert body["threshold_used"] == params["threshold"]
+
+
+def test_departure_times_never_mix_the_two_models(stormy_client):
+    """On the last forecast day, early hours have a forecast and late ones don't."""
+    def times(when):
+        flight = {"airline": "DL", "origin": "JFK", "destination": "ATL", "scheduled_departure": when}
+        main = stormy_client.post("/predict", json=flight).json()
+        day = stormy_client.post("/departure-times", json=flight).json()
+        original = [t for t in day["times"] if t["is_original"]]
+        assert [t["delay_probability"] for t in original] == [main["delay_probability"]]
+        assert original[0]["risk_level"] == main["risk_level"]
+        assert day["model_used"] == main["model_used"]
+        assert day["forecast_issued"] == (main["forecast"] or {}).get("issued")
+        return {t["time"]: t["delay_probability"] is not None for t in day["times"]}
+
+    early, late = times("2026-12-24T05:15:00"), times("2026-12-24T18:15:00")
+    assert early["05:15"] and not early["18:15"]
+    assert late["18:15"] and not late["05:15"]
+
+
+def test_departure_times_leave_out_hours_already_gone(stormy_client):
+    # It is 06:00 in Los Angeles
+    day = stormy_client.post("/departure-times", json={
+        "airline": "DL", "origin": "LAX", "destination": "JFK", "scheduled_departure": "2026-12-21T09:30:00"}).json()
+    assert day["times"][0]["time"] == "06:30"
 
 
 def test_weather_factors_add_up(stormy_client):

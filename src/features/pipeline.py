@@ -239,6 +239,15 @@ class FeaturePipeline:
         """Whether any training flight flew this route."""
         return f"{origin}|{dest}" in self._routes
 
+    def known(self, table: str) -> Set[str]:
+        """Every key a delay-rate table has flights for, e.g. all known origins."""
+        return set(self._rates.tables[table])
+
+    def record(self, table: str, *key) -> Tuple[int, int]:
+        """(late flights, flights) in the training data for one key."""
+        late, flights = self._rates.tables[table].get("|".join(map(str, key)), (0, 0))
+        return int(late), int(flights)
+
     def get_feature_names(self) -> List[str]:
         """Return the ordered list of final model feature column names."""
         return list(self.FEATURE_COLS)

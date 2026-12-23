@@ -7,7 +7,7 @@ Pydantic v2 request/response models for the Flight Delay Prediction API.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -63,8 +63,20 @@ class FactorItem(BaseModel):
     impact: float = Field(..., description="Change in delay probability, e.g. 0.03 = +3 points")
 
 
+class FactorDetail(FactorItem):
+    value: Optional[float] = Field(None, description="What the model was given for this flight")
+
+
+class PastRecord(BaseModel):
+    """How often flights like this one were late in the training year."""
+    level: Literal["airline_route", "route", "airport"]
+    late_rate: float
+    flights: int
+
+
 class AirportForecast(BaseModel):
     temp_f: Optional[float]
+    wind_kt: Optional[float] = None
     gust_kt: Optional[float]
     thunder_pct: Optional[float]
     precip_pct: Optional[float]
@@ -86,6 +98,32 @@ class PredictResponse(BaseModel):
     threshold_used: float     = Field(..., description="Decision threshold applied")
     forecast: Optional[Forecast] = Field(
         None, description="NOAA forecast used, or null when none covers the flight")
+    forecast_status: Literal["included", "too_far_ahead", "not_covered", "unavailable"] = Field(
+        ..., description="Whether a forecast was used, and if not, why")
+    model_used: Literal["weather", "history"] = Field(..., description="Which of the two models answered")
+    high_threshold: float = Field(..., description="Probability at which High risk starts")
+    late_rate_for_risk: Optional[float] = Field(
+        None, description="Share of held-out flights with this risk level that were late")
+    baseline: Optional[float] = Field(
+        None, description="Where the model starts; baseline + all impacts = delay_probability")
+    all_factors: list[FactorDetail] = Field(
+        default_factory=list, description="Every feature's contribution, largest first")
+    past_record: Optional[PastRecord] = None
+    route_seen: bool = Field(..., description="Whether any flight flew this route in the training data")
+
+
+class DepartureEstimate(BaseModel):
+    time: str = Field(..., description="Departure at the origin, HH:MM")
+    is_original: bool
+    delay_probability: Optional[float] = Field(
+        None, description="Null when the model that answered the original flight can't answer this one")
+    risk_level: Optional[str] = None
+
+
+class DepartureTimesResponse(BaseModel):
+    model_used: Literal["weather", "history"]
+    forecast_issued: Optional[str] = None
+    times: list[DepartureEstimate]
 
 
 class HealthResponse(BaseModel):
@@ -97,3 +135,4 @@ class HealthResponse(BaseModel):
 class ErrorResponse(BaseModel):
     error: str
     detail: str
+    field: Optional[str] = Field(None, description="The input to correct, when one is to blame")
