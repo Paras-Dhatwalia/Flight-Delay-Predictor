@@ -66,6 +66,23 @@ python -m pytest
 (cd frontend && npm test)
 ```
 
+### Option 3: Free hosting on Streamlit Community Cloud
+
+`hosting/streamlit_app.py` shows the React page inside a Streamlit app and answers it with the backend's own functions, so no separate API server is needed. Run it from the project root:
+
+```bash
+pip install -r hosting/requirements.txt
+streamlit run hosting/streamlit_app.py
+```
+
+To put it online, sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub, choose **Create app**, and set the main file path to `hosting/streamlit_app.py`. Under **Advanced settings**, pick Python 3.12. The app sleeps after 12 hours without visitors, and any visitor can wake it.
+
+The built page is kept in `hosting/site` because Streamlit doesn't build it. After changing anything in `frontend/`, rebuild it and commit the result:
+
+```bash
+cd frontend && npm run build:streamlit
+```
+
 ## Weather
 
 There are two models. The **weather model** is used when a NOAA forecast covers the flight, which is up to about 3 days ahead. Otherwise, or if NOAA can't be reached, the **base model** uses flight history alone. The response says which one was used: `forecast` is `null` when weather wasn't included.

@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import re
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -316,13 +317,15 @@ class FlightDelayModel:
 # ---------------------------------------------------------------------------
 
 _model_instance: Optional[FlightDelayModel] = None
+_model_lock = threading.Lock()  # so that requests arriving together load it once
 
 
 def get_model() -> FlightDelayModel:
     """Return the global FlightDelayModel singleton (lazy-loaded)."""
     global _model_instance
-    if _model_instance is None:
-        artifacts_dir = os.environ.get("ARTIFACTS_DIR", "/app/artifacts")
-        logger.info("Loading model from: %s", artifacts_dir)
-        _model_instance = FlightDelayModel(artifacts_dir=artifacts_dir)
+    with _model_lock:
+        if _model_instance is None:
+            artifacts_dir = os.environ.get("ARTIFACTS_DIR", "/app/artifacts")
+            logger.info("Loading model from: %s", artifacts_dir)
+            _model_instance = FlightDelayModel(artifacts_dir=artifacts_dir)
     return _model_instance

@@ -1,8 +1,12 @@
 import axios from 'axios'
+import { post, startBridge } from './streamlitBridge'
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
-const api = axios.create({
+const inStreamlit = import.meta.env.MODE === 'streamlit'
+if (inStreamlit) startBridge()
+
+const api = inStreamlit ? { post } : axios.create({
   baseURL: API_BASE,
   timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
