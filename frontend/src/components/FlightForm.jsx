@@ -1,6 +1,7 @@
 import { airport, shortCity } from '../utils/flightInfo'
 import { searchAirlines, searchAirports } from '../utils/search'
 import ComboField from './ComboField'
+import DateTimeField from './DateTimeField'
 import { Field, Problems } from './Field'
 import { PlaneIcon, SwapIcon } from './Icons'
 
@@ -30,11 +31,14 @@ export default function FlightForm({ formData, problems, onChange, onSwap, onSub
           <ComboField label="Destination Airport" {...combo('destination')} search={searchAirports} placeholder="LAX" required />
           <Problems fields={['airline', 'origin', 'destination']} problems={problems} />
           <div className="col-span-full grid grid-cols-1 gap-2 xl:short:grid-cols-[1.35fr_1fr]">
-            <Field
+            <DateTimeField
               label="Scheduled Departure"
               note={from && `${shortCity(from.city)} time`}
-              type="datetime-local"
-              {...field('scheduled_departure')}
+              zone={from?.zone}
+              id="scheduled_departure"
+              value={formData.scheduled_departure}
+              problem={problems.scheduled_departure}
+              onPick={(value) => onChange('scheduled_departure', value)}
               required
             />
             <Field label="Tail Number (optional)" {...field('tail_number')} placeholder="N123AA" autoComplete="off" />

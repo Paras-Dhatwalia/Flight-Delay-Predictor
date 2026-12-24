@@ -22,7 +22,9 @@ export function checkFlight(flight, now = Date.now()) {
   else if (!to) problems.destination = 'Choose a destination from the list. It covers US airports only.'
   else if (from?.name === to.name) problems.destination = 'Origin and destination are the same airport.'
 
-  if (!flight.scheduled_departure) problems.scheduled_departure = 'Enter the full departure date and time.'
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(flight.scheduled_departure)) {
+    problems.scheduled_departure = 'Enter the full departure date and time.'
+  }
   else if (from && zonedTime(flight.scheduled_departure, from.zone) < Math.floor(now / 60000) * 60000) {
     problems.scheduled_departure = 'This departure time has already passed.'
   }

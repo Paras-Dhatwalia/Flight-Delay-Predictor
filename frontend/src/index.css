@@ -73,7 +73,7 @@
     @apply bg-page font-sans text-ink antialiased;
   }
 
-  /* The browser's own calendar button, quieter */
+  /* The browser's own clock button, quieter */
   input::-webkit-calendar-picker-indicator {
     margin-left: 0;
     opacity: 0.6;

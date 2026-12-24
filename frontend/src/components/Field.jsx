@@ -4,9 +4,9 @@ export const FIELD_BOX =
 export const FIELD =
   'block w-full min-w-0 rounded-[10px] bg-transparent px-2.5 pb-1 pt-6 text-ink placeholder:font-normal focus:outline-none'
 
-export const FieldLabel = ({ htmlFor, required, note, children }) => (
+export const FieldLabel = ({ id, htmlFor, required, note, children }) => (
   <span className="pointer-events-none absolute inset-x-2.5 top-2 flex justify-between gap-2 text-[12px] leading-4 text-ink-2 [@media(max-width:359px)]:text-[11px] [@media(max-width:359px)]:tracking-[-0.03em]">
-    <label htmlFor={htmlFor} className="truncate">
+    <label id={id} htmlFor={htmlFor} className="truncate">
       {children}{required && '\u00a0*'}
     </label>
     {note}
