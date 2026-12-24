@@ -34,4 +34,15 @@ export const todayIn = (zone, now = new Date()) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 export const formatDate = (iso, options) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options }).format(toDate(iso))
+  new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }).format(toDate(iso))
+
+// What the departure field shows, in the same style as the rest of the page
+export const formatDeparture = (date, time) => {
+  if (!date && !time) return 'Choose date and time'
+  const day = date ? formatDate(date, { month: 'short', day: 'numeric', year: 'numeric' }) : 'choose a date'
+  const clock = time
+    ? new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' })
+        .format(new Date(`1970-01-01T${time}:00Z`))
+    : 'choose a time'
+  return `${day}, ${clock}`
+}

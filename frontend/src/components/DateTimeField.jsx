@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { addDays, addMonths, formatDate, monthWeeks, todayIn } from '../utils/calendar'
+import { addDays, addMonths, formatDate, formatDeparture, monthWeeks, todayIn } from '../utils/calendar'
 import { FIELD, FIELD_BOX, FieldLabel } from './Field'
 
-const DEFAULT_TIME = '12:00'
 const KEYS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
 const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-focus'
 
-// Date and time of departure. The value stays 'YYYY-MM-DDTHH:mm', as a datetime-local input gives it.
+// Date and time of departure. The value is 'YYYY-MM-DDTHH:mm' once both are picked. Until then
+// the missing half is left empty, and nothing is filled in for the user.
 // The calendar opens across the whole form, so it must sit in a `relative` container.
 export default function DateTimeField({ label, note, id, required, value, zone, problem, onPick }) {
   const [date = '', time = ''] = value.split('T')
@@ -46,7 +46,7 @@ export default function DateTimeField({ label, note, id, required, value, zone, 
 
   const pickDay = (day) => {
     setCursor(day)
-    onPick(`${day}T${time || DEFAULT_TIME}`)
+    onPick(`${day}T${time}`)
   }
 
   const goTo = (day, focus) => {
@@ -76,26 +76,33 @@ export default function DateTimeField({ label, note, id, required, value, zone, 
       onBlur={(e) => e.relatedTarget && !root.current.contains(e.relatedTarget) && setOpen(false)}
     >
       <div className={`${FIELD_BOX} ${problem ? 'field-problem' : ''}`}>
-        <FieldLabel htmlFor={id} required={required} note={note && <span id={`${id}-note`} className="truncate xl:short:sr-only">{note}</span>}>{label}</FieldLabel>
+        <FieldLabel id={`${id}-label`} htmlFor={id} required={required} note={note && <span id={`${id}-note`} className="truncate xl:short:sr-only">{note}</span>}>{label}</FieldLabel>
         <button
           ref={trigger}
           id={id}
           type="button"
           onClick={toggle}
+          // A plain button can't be marked invalid, so this is the date picker's combobox pattern
+          role="combobox"
+          aria-labelledby={`${id}-label ${id}-value`}
           aria-haspopup="dialog"
+          aria-controls={open ? `${id}-dialog` : undefined}
+          aria-required={required}
+          aria-invalid={Boolean(problem)}
           aria-expanded={open}
           aria-describedby={describedBy || undefined}
           className={`${FIELD} h-14 truncate text-left text-base font-medium tracking-[-0.01em] xl:short:text-[13.5px]`}
         >
-          {date
-            ? `${formatDate(date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}, ${time}`
-            : <span className="font-normal text-ink-3">Choose date and time</span>}
+          <span id={`${id}-value`} className={date || time ? '' : 'font-normal text-ink-3'}>
+            {formatDeparture(date, time)}
+          </span>
         </button>
       </div>
 
       {open && (
         <div
           ref={panel}
+          id={`${id}-dialog`}
           role="dialog"
           aria-label={label}
           className="absolute inset-x-0 z-30 mx-auto mt-1 max-w-[22rem] rounded-2xl bg-card p-3 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.18),0_16px_40px_rgb(0_0_0/0.35)]"
@@ -148,7 +155,7 @@ export default function DateTimeField({ label, note, id, required, value, zone, 
               <input
                 type="time"
                 value={time}
-                onChange={(e) => e.target.value && onPick(`${date || cursor}T${e.target.value}`)}
+                onChange={(e) => onPick(date || e.target.value ? `${date}T${e.target.value}` : '')}
                 onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), close())}
                 className="h-10 bg-transparent text-base font-medium text-ink focus:outline-none"
               />
